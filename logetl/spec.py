@@ -20,8 +20,8 @@ ASCII classes in both engines.
 """
 from __future__ import annotations
 
-# Implemented pipelines. Pig and Hive are designed (labels below, shared grammar) and land in Phase 2.
-PIPELINES = ("mapreduce", "mongodb")
+# Implemented pipelines (Phase 1 demo: MongoDB + Hive). Pig is designed (label below, shared grammar) and lands in Phase 2.
+PIPELINES = ("mapreduce", "mongodb", "hive")
 PIPELINE_LABELS = {
     "pig": "Apache Pig",
     "mapreduce": "Hadoop MapReduce (Java)",

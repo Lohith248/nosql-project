@@ -1,6 +1,6 @@
 """Every pipeline must embed EXACTLY the canonical regular expressions of
-logetl/spec.py.  This test extracts the regex literals from the Java and
-MongoDB sources, undoes each language's string escaping, and compares.
+logetl/spec.py.  This test extracts the regex literals from the HiveQL, Java
+and MongoDB sources, undoes each language's string escaping, and compares.
 
 Run:  python -m unittest discover -s tests -v
 """
@@ -16,7 +16,24 @@ PIPES = ROOT / "pipelines"
 CANON = {spec.LINE_REGEX, spec.REQUEST_REGEX}
 
 
+def sql_like_literals(text: str) -> list[str]:
+    """Single-quoted literals of Pig Latin / HiveQL that look like our regexes."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)                         # block comments
+    text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("--"))
+    out = []
+    for m in re.finditer(r"'((?:[^'\\]|\\.)*)'", text):
+        lit = m.group(1)
+        if lit.startswith("(?s)^"):
+            out.append(re.sub(r"\\(.)", r"\1", lit))      # \\ -> \  (Pig/Hive unescape)
+    return out
+
+
 class SpecConsistency(unittest.TestCase):
+    def test_hive(self):
+        lits = sql_like_literals((PIPES / "hive" / "etl_batch.hql").read_text(encoding="utf-8"))
+        self.assertEqual(set(lits), CANON)
+        self.assertEqual(len(lits), 13)          # 1 RLIKE + 9 line groups + 3 request groups
+
     def test_java(self):
         src = (PIPES / "mapreduce" / "src" / "main" / "java" / "edu" / "das839" / "logetl" / "mr"
                / "LogRecordParser.java").read_text(encoding="utf-8")

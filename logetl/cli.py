@@ -1,6 +1,6 @@
 """Command-line interface of the LogETL tool.
 
-    logetl run --pipeline {mapreduce,mongodb} [--batch-size N] [--snapshot-every K]
+    logetl run --pipeline {mapreduce,mongodb,hive} [--batch-size N] [--snapshot-every K]
     logetl menu                      interactive: pick ONE pipeline, run it, show the report
     logetl report [--run-id ID | --latest [--pipeline P]] [--all] [--html FILE]
     logetl runs                      list runs stored in PostgreSQL
@@ -148,8 +148,8 @@ def cmd_menu(args, cfg) -> int:
     print(f"\nLogETL {__version__} - Multi-Pipeline ETL & Reporting for NASA web-server logs\n")
     for i, p in enumerate(spec.PIPELINES, 1):
         print(f"  [{i}] {spec.PIPELINE_LABELS[p]}")
-    choice = input("\nSelect exactly ONE execution pipeline [1-4]: ").strip()
-    if choice not in {"1", "2", "3", "4"}:
+    choice = input(f"\nSelect exactly ONE execution pipeline [1-{len(spec.PIPELINES)}]: ").strip()
+    if choice not in {str(i) for i in range(1, len(spec.PIPELINES) + 1)}:
         print("invalid choice")
         return 1
     pipeline = spec.PIPELINES[int(choice) - 1]
