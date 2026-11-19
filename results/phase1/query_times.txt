@@ -18,4 +18,13 @@
  mongodb   |     18 | Q1       | Daily Traffic Summary   |     2.0 |         295
  mongodb   |     18 | Q2       | Top Requested Resources |    51.4 |          20
  mongodb   |     18 | Q3       | Hourly Error Analysis   |     3.4 |        1369
+ hive      |     23 | Q1       | Daily Traffic Summary   |    32.7 |         295
+ hive      |     23 | Q2       | Top Requested Resources |    66.8 |          20
+ hive      |     23 | Q3       | Hourly Error Analysis   |    38.9 |        1369
+ hive      |     24 | Q1       | Daily Traffic Summary   |    31.9 |         295
+ hive      |     24 | Q2       | Top Requested Resources |    62.0 |          20
+ hive      |     24 | Q3       | Hourly Error Analysis   |    35.0 |        1369
+ hive      |     25 | Q1       | Daily Traffic Summary   |    32.9 |         295
+ hive      |     25 | Q2       | Top Requested Resources |    63.6 |          20
+ hive      |     25 | Q3       | Hourly Error Analysis   |    33.5 |        1369
 

@@ -7,5 +7,8 @@ mapreduce      15       1000000  OK            OK         OK (295 rows)  OK (20 
 mongodb        16       1000000  OK            OK         OK (295 rows)  OK (20 rows)  OK (1369 rows)  OK
 mapreduce      17       1000000  OK            OK         OK (295 rows)  OK (20 rows)  OK (1369 rows)  OK
 mongodb        18       1000000  OK            OK         OK (295 rows)  OK (20 rows)  OK (1369 rows)  OK
+hive           23       1000000  OK            OK         OK (295 rows)  OK (20 rows)  OK (1369 rows)  OK
+hive           24       1000000  OK            OK         OK (295 rows)  OK (20 rows)  OK (1369 rows)  OK
+hive           25       1000000  OK            OK         OK (295 rows)  OK (20 rows)  OK (1369 rows)  OK
 
 RESULT: ALL PIPELINES EQUIVALENT
