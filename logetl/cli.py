@@ -88,23 +88,30 @@ def cmd_verify(args, cfg) -> int:
     from logetl.verify import compare, fingerprint, oracle_fingerprint
     store = _store(cfg)
     if args.runs:
-        ids = args.runs
+        groups = [args.runs]
     else:
-        latest = store.latest_successful_by_pipeline(args.batch_size, args.label)
-        ids = [latest[p] for p in spec.PIPELINES if p in latest]
-    if len(ids) < 1:
+        # Compare runs of the same batch size only: the batch count differs between sizes by design.
+        sizes = [args.batch_size] if args.batch_size else store.successful_batch_sizes(args.label)
+        groups = []
+        for size in sizes:
+            latest = store.latest_successful_by_pipeline(size, args.label)
+            groups.append([latest[p] for p in spec.PIPELINES if p in latest])
+    groups = [g for g in groups if g]
+    if not groups:
         print("no runs to compare", file=sys.stderr)
         return 1
-    fps = [fingerprint(store, i) for i in ids]
     oracle = None
     if args.oracle:
         print("computing the independent test oracle from the raw files ...")
         oracle = oracle_fingerprint(cfg.input_files)
-    ok, rows = compare(fps, oracle)
     headers = ["pipeline", "run", "batch_size", "accounting", "batches", "Q1", "Q2", "Q3"] + (["oracle"] if oracle else [])
-    print(tabulate(rows, headers=headers, tablefmt="simple"))
-    print("\nRESULT:", "ALL PIPELINES EQUIVALENT" if ok else "MISMATCH FOUND")
-    return 0 if ok else 2
+    all_ok = True
+    for ids in groups:
+        ok, rows = compare([fingerprint(store, i) for i in ids], oracle)
+        all_ok = all_ok and ok
+        print(tabulate(rows, headers=headers, tablefmt="simple"), end="\n\n")
+    print("RESULT:", "ALL PIPELINES EQUIVALENT" if all_ok else "MISMATCH FOUND")
+    return 0 if all_ok else 2
 
 
 def cmd_status(args, cfg) -> int:

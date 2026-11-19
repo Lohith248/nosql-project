@@ -197,7 +197,8 @@ class Store:
         return self._all("SELECT batch_id, raw_line FROM malformed_record WHERE run_id=%s ORDER BY batch_id LIMIT %s",
                          (run_id, limit))
 
-    def latest_successful_by_pipeline(self, batch_size: int | None = None, label: str | None = None) -> dict[str, int]:
+    @staticmethod
+    def _success_filter(batch_size: int | None, label: str | None) -> tuple[str, tuple]:
         cond = ["status='SUCCESS'"]
         params: list = []
         if label:
@@ -208,9 +209,17 @@ class Store:
         if batch_size:
             cond.append("batch_size=%s")
             params.append(batch_size)
-        rows = self._all(f"SELECT pipeline, max(run_id) AS run_id FROM etl_run WHERE {' AND '.join(cond)} "
-                         "GROUP BY pipeline", tuple(params))
+        return " AND ".join(cond), tuple(params)
+
+    def latest_successful_by_pipeline(self, batch_size: int | None = None, label: str | None = None) -> dict[str, int]:
+        where, params = self._success_filter(batch_size, label)
+        rows = self._all(f"SELECT pipeline, max(run_id) AS run_id FROM etl_run WHERE {where} GROUP BY pipeline", params)
         return {r["pipeline"]: r["run_id"] for r in rows}
+
+    def successful_batch_sizes(self, label: str | None = None) -> list[int]:
+        where, params = self._success_filter(None, label)
+        rows = self._all(f"SELECT DISTINCT batch_size FROM etl_run WHERE {where} ORDER BY batch_size DESC", params)
+        return [r["batch_size"] for r in rows]
 
     def successful_runs(self, label: str | None = None) -> list[dict]:
         if label:
