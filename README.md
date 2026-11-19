@@ -49,6 +49,8 @@ batch size and average batch size.
 * **One adapter per technology.** Every engine implements the same interface (`logetl/engines/base.py`):
   `check_ready`, `prepare`, `process_batch`, `run_query`. Adding Pig and Hive adds two adapters; the
   controller, batcher, loader, schema and reports do not change.
+* **Pipeline internals:** `docs/ARCHITECTURE.md` (MapReduce jobs, MongoDB aggregation stages, Phase 2 plan).
+  **Measured Phase 1 runs:** `results/phase1/`.
 
 ## 2. Design (the Phase 1 discussion points)
 
@@ -130,14 +132,14 @@ scripts/profile_dataset.py  dataset profile used to design the grammar (read-onl
 
 | component | version | notes |
 |---|---|---|
-| OS | Windows 11 + WSL2 Ubuntu 26.04 LTS | setup scripts support Ubuntu 22.04 and later; measured runs used 26.04 |
+| OS | Windows 11 + WSL2 Ubuntu 22.04.5 LTS | 10 GB RAM + 16 GB swap for WSL (`.wslconfig`); setup scripts support Ubuntu 22.04 and later |
 | Java | OpenJDK 1.8.0 | required by Hive 3 / Pig 0.17 |
 | Hadoop | 3.3.6 | HDFS + YARN, pseudo-distributed (single node) |
 | Hive | 3.1.3 | MapReduce execution engine, embedded Derby metastore |
 | Pig | 0.17.0 | MapReduce mode |
 | MongoDB | 8.0.16 | WiredTiger, 1 GB cache |
-| PostgreSQL | 18 | result store |
-| Python | 3.14 | psycopg 3, pymongo, pandas, streamlit |
+| PostgreSQL | 14 | result store |
+| Python | 3.10 | psycopg 3, pymongo, pandas, streamlit |
 
 ## 5. One-time setup
 
