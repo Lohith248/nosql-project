@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import signal
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -31,9 +32,14 @@ def _store(cfg):
 
 
 # ------------------------------------------------------------------ commands
+def _interrupt(signum, frame):
+    raise KeyboardInterrupt
+
+
 def cmd_run(args, cfg) -> int:
     from logetl.controller import RunInProgress, execute_run
     from logetl.engines.base import EngineNotReady
+    signal.signal(signal.SIGTERM, _interrupt)    # the UI stops a run with SIGTERM: same path as Ctrl+C
     try:
         s = execute_run(cfg, args.pipeline, args.batch_size or cfg.default_batch_size,
                         snapshot_every=args.snapshot_every, label=args.label)

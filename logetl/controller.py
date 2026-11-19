@@ -178,9 +178,9 @@ def execute_run(cfg: Config, pipeline: str, batch_size: int, snapshot_every: int
         success = True
         return RunSummary(run_id, pipeline, batch_size, num_batches, total, valid, malformed, avg, runtime)
     except BaseException as e:
+        store.fail_run(run_id, f"{type(e).__name__}: {e}")  # first: logging can fail if the UI closed our pipe
         log.info(f"run {run_id} FAILED: {e}")
         log.detail(traceback.format_exc())
-        store.fail_run(run_id, f"{type(e).__name__}: {e}")
         log.progress("run_finished", run_id=run_id, status="FAILED", error=str(e)[:500])
         raise
     finally:

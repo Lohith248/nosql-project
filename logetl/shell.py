@@ -87,7 +87,7 @@ def run_command(cmd: list[str], log: RunLog, env: dict | None = None, cwd: str |
         t.start()
     try:
         rc = proc.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except BaseException:                        # timeout, or the run was interrupted
         proc.kill()
         raise
     for t in threads:

@@ -129,24 +129,35 @@ def page_run() -> None:
     lines: list[str] = []
     run_id, status = None, None
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
-    for line in proc.stdout:
-        line = line.rstrip("\n")
-        if line.startswith("@@PROGRESS "):
-            ev = json.loads(line[len("@@PROGRESS "):])
-            if ev["event"] == "run_started":
-                run_id = ev["run_id"]
-            elif ev["event"] == "batch_done":
-                prog.progress(min(ev["batch_id"] / expected, 1.0) * 0.85,
-                              text=f"batch {ev['batch_id']}/{expected} done ({ev['records_so_far']:,} records)")
-            elif ev["event"] == "query_done":
-                prog.progress(0.85 + 0.05 * spec.QUERY_IDS.index(ev["query_id"]) + 0.05,
-                              text=f"{ev['query_id']} finished (batches 1..{ev['watermark']})")
-            elif ev["event"] == "run_finished":
-                status = ev["status"]
-            continue
-        lines.append(line)
-        log_box.code("\n".join(lines[-25:]), language="text")
-    proc.wait()
+    try:
+        for line in proc.stdout:
+            line = line.rstrip("\n")
+            if line.startswith("@@PROGRESS "):
+                ev = json.loads(line[len("@@PROGRESS "):])
+                if ev["event"] == "run_started":
+                    run_id = ev["run_id"]
+                elif ev["event"] == "batch_done":
+                    prog.progress(min(ev["batch_id"] / expected, 1.0) * 0.85,
+                                  text=f"batch {ev['batch_id']}/{expected} done ({ev['records_so_far']:,} records)")
+                elif ev["event"] == "query_done":
+                    prog.progress(0.85 + 0.05 * spec.QUERY_IDS.index(ev["query_id"]) + 0.05,
+                                  text=f"{ev['query_id']} finished (batches 1..{ev['watermark']})")
+                elif ev["event"] == "run_finished":
+                    status = ev["status"]
+                continue
+            lines.append(line)
+            log_box.code("\n".join(lines[-25:]), language="text")
+        proc.wait()
+    finally:
+        # Leaving or refreshing the page stops this script; stop the run too, or it keeps the run lock.
+        # SIGTERM makes `logetl run` mark the run FAILED and release its staging and lock.
+        if proc.poll() is None:
+            proc.stdout.close()
+            proc.terminate()
+            try:
+                proc.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                proc.kill()
     if status == "SUCCESS" and run_id:
         prog.progress(1.0, text="finished")
         st.success(f"Run {run_id} finished - results stored in PostgreSQL.")
