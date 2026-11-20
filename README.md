@@ -2,6 +2,15 @@
 
 **DAS 839 – NoSQL Systems · End Semester Project · Phase 1 prototype**
 
+**Groups 4 and 29**
+
+| roll number | name |
+|---|---|
+| BT2024249 | Parikshith Aithal K V |
+| BT2024248 | Lohith Pasumarthi |
+| BT2024044 | Lakshya Jain |
+| BT2024222 | Abbareddy Sahasra |
+
 LogETL is one tool that runs the **same** ETL and the same three queries on the official NASA HTTP
 web-server logs (July and August 1995). The user selects **one** execution pipeline per run:
 
