@@ -1,5 +1,5 @@
-"""Every pipeline must embed EXACTLY the canonical regular expressions of
-logetl/spec.py.  This test extracts the regex literals from the HiveQL, Java
+"""The four pipelines must embed EXACTLY the canonical regular expressions of
+logetl/spec.py.  This test extracts the regex literals from the Pig, Hive, Java
 and MongoDB sources, undoes each language's string escaping, and compares.
 
 Run:  python -m unittest discover -s tests -v
@@ -29,6 +29,10 @@ def sql_like_literals(text: str) -> list[str]:
 
 
 class SpecConsistency(unittest.TestCase):
+    def test_pig(self):
+        lits = sql_like_literals((PIPES / "pig" / "etl_batch.pig").read_text(encoding="utf-8"))
+        self.assertEqual(set(lits), CANON)
+
     def test_hive(self):
         lits = sql_like_literals((PIPES / "hive" / "etl_batch.hql").read_text(encoding="utf-8"))
         self.assertEqual(set(lits), CANON)

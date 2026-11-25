@@ -1,13 +1,13 @@
 """Command-line interface of the LogETL tool.
 
-    logetl run --pipeline {mapreduce,mongodb,hive} [--batch-size N] [--snapshot-every K]
+    logetl run --pipeline {pig,mapreduce,mongodb,hive} [--batch-size N] [--snapshot-every K]
     logetl menu                      interactive: pick ONE pipeline, run it, show the report
     logetl report [--run-id ID | --latest [--pipeline P]] [--all] [--html FILE]
     logetl runs                      list runs stored in PostgreSQL
     logetl verify [--batch-size N] [--runs ID ...] [--oracle]
     logetl status                    check services
     logetl experiment --batch-sizes 1000000 500000 ... [--pipelines ...] [--repeat R]
-    logetl selftest                  edge-case fixture through every pipeline vs. test oracle
+    logetl selftest                  edge-case fixture through all four pipelines vs. test oracle
 """
 from __future__ import annotations
 
