@@ -1,6 +1,6 @@
 # LogETL — Multi-Pipeline ETL and Reporting Framework for Web-Server Log Analytics
 
-**DAS 839 – NoSQL Systems · End Semester Project · Phase 1 prototype**
+**DAS 839 – NoSQL Systems · End Semester Project**
 
 **Groups 4 and 29**
 
@@ -14,12 +14,12 @@
 LogETL is one tool that runs the **same** ETL and the same three queries on the official NASA HTTP
 web-server logs (July and August 1995). The user selects **one** execution pipeline per run:
 
-| pipeline | where the work happens | status |
-|---|---|---|
-| `mongodb` | MongoDB aggregation pipelines (`pipelines/mongodb/*.json`) run inside `mongod` | **implemented, Phase 1 demo** |
-| `hive` | HiveQL scripts (`pipelines/hive/*.hql`), Hive 3 on MapReduce/YARN, ORC tables | **implemented, Phase 1 demo** |
-| `mapreduce` | hand-written Java MapReduce jobs (`pipelines/mapreduce/src/...`) on YARN | implemented, presented in Phase 2 |
-| `pig` | Pig Latin scripts, MapReduce mode on YARN | Phase 2 |
+| pipeline | where the work happens |
+|---|---|
+| `mongodb` | MongoDB aggregation pipelines (`pipelines/mongodb/*.json`) run inside `mongod` |
+| `hive` | HiveQL scripts (`pipelines/hive/*.hql`), Hive 3 on MapReduce/YARN, ORC tables |
+| `mapreduce` | hand-written Java MapReduce jobs (`pipelines/mapreduce/src/...`) on YARN |
+| `pig` | Pig Latin scripts (`pipelines/pig/*.pig`), MapReduce mode on YARN |
 
 Every pipeline reads the raw log lines in batches. It parses and cleans them, and it counts and keeps the
 malformed records. It runs the three queries and loads the results into **PostgreSQL**. Each result row
@@ -38,8 +38,8 @@ batch size and average batch size.
             |  Batcher: streams the 2 official .gz files, cuts batches of N records (IDs 1..k)     |
             |      |  raw lines, byte-for-byte                                                    |
             |      v                                                                               |
-            |  Engine adapter  -------->  Hive | MapReduce  (HDFS + YARN, single node)  [Pig: same |
-            |      |                     MongoDB    (mongod, aggregation)        adapter, Phase 2] |
+            |  Engine adapter  -------->  Pig | MapReduce | Hive  (HDFS + YARN, single node)        |
+            |      |                     MongoDB    (mongod, aggregation)                          |
             |      |  per batch: parse + clean + transform + keep malformed (inside the engine)    |
             |      |  then:      Q1, Q2, Q3 executed inside the engine                             |
             |      v                                                                               |
@@ -49,21 +49,19 @@ batch size and average batch size.
 ```
 
 * **One specification.** `logetl/spec.py` holds the two regular expressions, the derived-field rules
-  and the query definitions. The HiveQL, Java and MongoDB code embed exactly these regexes, and so will
-  Pig. `tests/test_spec_consistency.py` extracts the regexes from every pipeline and fails if any of
+  and the query definitions. The Pig, HiveQL, Java and MongoDB code embed exactly these regexes.
+  `tests/test_spec_consistency.py` extracts the regexes from every pipeline and fails if any of
   them differs.
 * **The engine does the work.** Python only moves raw batches in (an HDFS upload, or a MongoDB bulk
   insert of the unchanged lines) and the small result sets out. Parsing, cleaning, filtering, grouping,
-  ranking and aggregation run in MongoDB, Hive or MapReduce.
+  ranking and aggregation run in Pig, MapReduce, Hive or MongoDB.
 * **One adapter per technology.** Every engine implements the same interface (`logetl/engines/base.py`):
-  `check_ready`, `prepare`, `process_batch`, `run_query`. Hive was added as one more adapter
-  (`logetl/engines/hive.py`) and Pig will be another; the controller, batcher, loader, schema and
-  reports do not change.
-* **Pipeline internals:** `docs/ARCHITECTURE.md` (MongoDB aggregation stages, Hive tables and the MapReduce
-  jobs Hive compiles to, the hand-written MapReduce jobs, Phase 2 plan).
-  **Measured Phase 1 runs:** `results/phase1/`.
+  `check_ready`, `prepare`, `process_batch`, `run_query`. Switching the
+  pipeline swaps only the adapter; the controller, batcher, loader, schema and reports do not change.
+* **Pipeline internals:** `docs/ARCHITECTURE.md`. **Report:** `docs/report/LogETL_Report.pdf`.
+  **Measurements:** `results/README.md` lists every results file and the script that writes it.
 
-## 2. Design (the Phase 1 discussion points)
+## 2. Design
 
 ### 2.1 Parsing strategy
 * A record is **valid** if the whole line matches `LINE_REGEX`:
@@ -78,12 +76,12 @@ batch size and average batch size.
   `java.util.regex` and PCRE, so every engine classifies every line the same way.
 
 ### 2.2 ETL workflow (per batch, inside the engine)
-| step | MongoDB | Hive | MapReduce (Phase 2) |
-|---|---|---|---|
-| Extract | raw lines `insert_many` into a staging collection | batch written to HDFS unchanged, added as a partition of the external table `raw_logs` | batch written to HDFS unchanged |
-| Transform | `etl_parse_batch.json`: `$regexFind`, `$cond`, `$toInt` into a parsed collection | `etl_batch.hql`: one multi-insert, `RLIKE` + `regexp_extract` into the ORC tables `parsed_logs`, `malformed_logs`, `batch_stats` | `ParseBatchJob` (map-only): regex parse, derived fields, valid / malformed outputs |
-| Query | `q1/q2/q3_*.json` aggregations over the parsed collection | `q1/q2/q3_*.hql`: `GROUP BY`, `COUNT(DISTINCT host)`, `ORDER BY … LIMIT 20` over partitions 1..b | `DailyTrafficJob`, `TopResourcesJob`, `HourlyErrorsJob` over batches 1..b |
-| Load | result rows validated, one PostgreSQL transaction | same | same |
+| step | Pig | MapReduce | Hive | MongoDB |
+|---|---|---|---|---|
+| Extract | batch written to HDFS unchanged | batch written to HDFS unchanged | batch written to HDFS unchanged, added as a partition of the external table `raw_logs` | raw lines `insert_many` into a staging collection |
+| Transform | `etl_batch.pig`: `REGEX_EXTRACT_ALL`, `SPLIT` valid / malformed, `STORE` | `ParseBatchJob` (map-only): regex parse, derived fields, valid / malformed outputs | `etl_batch.hql`: one multi-insert, `RLIKE` + `regexp_extract` into the ORC tables `parsed_logs`, `malformed_logs`, `batch_stats` | `etl_parse_batch.json`: `$regexFind`, `$cond`, `$toInt` into a parsed collection |
+| Query | `q1/q2/q3_*.pig`: `GROUP`, nested `DISTINCT`, `ORDER`, `LIMIT` over batches 1..b | `DailyTrafficJob`, `TopResourcesJob`, `HourlyErrorsJob` over batches 1..b | `q1/q2/q3_*.hql`: `GROUP BY`, `COUNT(DISTINCT host)`, `ORDER BY … LIMIT 20` over partitions 1..b | `q1/q2/q3_*.json` aggregations over the parsed collection |
+| Load | result rows validated, one PostgreSQL transaction | same | same | same |
 
 ### 2.3 Batching
 * The batcher reads the two files in a fixed order and cuts batches of `N` records. Batch IDs are 1..k.
@@ -128,8 +126,9 @@ make the database reject a run in which an engine drops a record without countin
 config/logetl.toml          configuration (input files, default batch size, connections)
 logetl/                     the tool: controller, batcher, engine adapters, loader, reporting, CLI
   spec.py                   canonical grammar + query definitions (shared by all pipelines)
-  engines/{mongodb,hive,mapreduce}.py
+  engines/{pig,mapreduce,hive,mongodb}.py
 pipelines/
+  pig/        etl_batch.pig, q1/q2/q3 *.pig
   mongodb/    etl_parse_batch.json, q1/q2/q3 *.json  (aggregation pipelines)
   hive/       00_create_tables.hql, etl_batch.hql, q1/q2/q3 *.hql
   mapreduce/  Java sources (ParseBatchJob, DailyTrafficJob, TopResourcesJob, HourlyErrorsJob ...), build.sh
@@ -137,7 +136,10 @@ sql/schema.sql              PostgreSQL schema: results, run/batch/query metadata
 ui/app.py                   web interface (pipeline selection, live progress, reports, comparison)
 setup/                      install + configure + start/stop scripts for the whole stack
 tests/                      unit tests, regex-consistency test, edge-case fixture, test oracle
-scripts/profile_dataset.py  dataset profile used to design the grammar (read-only)
+scripts/                    dataset profile, experiment matrix, charts, sample outputs, submission zip
+results/                    measured runs, charts, sample outputs (generated, see results/README.md)
+docs/                       ARCHITECTURE.md, VIVA_GUIDE.md, report/ (PDF + LaTeX source)
+SUBMISSION.md               where each required Phase 2 item is
 ```
 
 ## 4. Software stack (tested versions)
@@ -174,7 +176,7 @@ In an Ubuntu (WSL) terminal, from the project folder:
 
 ```bash
 bash setup/start_services.sh            # HDFS, YARN, JobHistory, MongoDB (PostgreSQL runs as a service)
-./logetl.sh status                      # mongodb and hive must be READY (mapreduce too)
+./logetl.sh status                      # all four pipelines must be READY
 
 ./logetl.sh menu                        # interactive: choose ONE pipeline + batch size, run, see report
 ./logetl.sh run -p hive -b 1000000 --report
@@ -198,7 +200,7 @@ another name (see `wsl -l`), set `LOGETL_DISTRO` to it once, for example `setx L
 
 ```bash
 python -m unittest discover -s tests -t .      # 23 tests: 19 without services (framing, batching, grammar, regex consistency, config, HDFS output reading) + 4 UI pages
-./logetl.sh selftest --pipelines mongodb hive   # 39 edge-case lines through the Phase 1 pipelines vs. test oracle (no flag: every pipeline)
+./logetl.sh selftest                            # 39 edge-case lines through all four pipelines vs. test oracle
 ./logetl.sh verify --oracle                     # full-dataset results of all pipelines vs. each other + oracle
 ```
 

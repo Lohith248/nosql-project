@@ -1,0 +1,41 @@
+# Phase 2 submission
+
+| # | Required by the project statement | Where it is |
+|---|---|---|
+| 1 | Source code and scripts for all implemented pipelines | `pipelines/pig`, `pipelines/mapreduce` (Java), `pipelines/hive`, `pipelines/mongodb`; the tool in `logetl/`, the web UI in `ui/` |
+| 2 | Git repository link | <https://github.com/Lohith248/nosql-project> |
+| 3 | Compact report in PDF form | `docs/report/LogETL_Report.pdf` |
+| 4 | Video presentation | handed in separately |
+| 5 | Relational schema and load scripts | schema: `sql/schema.sql`; database set-up: `setup/setup_postgres.sh`; loader: `logetl/db.py` and `logetl/results.py` |
+| 6 | Sample outputs | `results/sample_outputs/`, runtimes and charts in `results/experiments/` (guide: `results/README.md`) |
+
+## Build the zip
+
+```bash
+git archive --format=zip --prefix=LogETL/ -o LogETL_Submission.zip HEAD
+```
+
+It holds every committed file and nothing else. The dataset is not included: `setup/download_dataset.sh`
+downloads the two official files and checks them.
+
+## Reproduce everything
+
+Inside Ubuntu (WSL), in the project folder:
+
+```bash
+sudo bash setup/install_system_packages.sh
+bash setup/install_bigdata_stack.sh
+sudo bash setup/setup_postgres.sh
+bash setup/download_dataset.sh
+bash setup/start_services.sh && source setup/env.sh
+
+python -m unittest discover -s tests -t .      # unit and UI tests
+./logetl.sh selftest                           # 39 edge-case lines, four pipelines vs. the oracle
+WARMUP=1 bash scripts/run_experiments.sh       # 48 timed full-data runs, several hours, resumable
+./logetl.sh verify --label phase2 --oracle     # full-data equivalence at every batch size
+python scripts/plot_experiments.py             # results/experiments/
+python scripts/export_sample_outputs.py        # results/sample_outputs/
+python docs/report/make_numbers.py             # numbers used in the report
+```
+
+Then build the report from `docs/report/` with `pdflatex report.tex` (twice).

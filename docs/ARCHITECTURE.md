@@ -1,9 +1,8 @@
-# LogETL — Pipeline Architecture (Phase 1: MongoDB + Hive)
+# LogETL — Pipeline Architecture 
 
 `README.md` describes the whole tool: the interface, controller, batcher, reporting, schema and the
-equivalence plan. This document goes one level deeper into the two pipelines demonstrated in Phase 1,
-**MongoDB** and **Hive**. The hand-written **MapReduce** pipeline is implemented too (section 4) and is
-presented with Pig in Phase 2.
+equivalence plan. This document goes one level deeper into the four pipelines:
+**MongoDB** (section 1), **Hive** (2), **MapReduce** (3) and **Pig** (4), and puts them side by side (5).
 
 ## 0. The common frame (same for every pipeline)
 
@@ -17,7 +16,7 @@ presented with Pig in Phase 2.
           │
           ├─ Engine adapter (logetl/engines/base.py)
           │     check_ready()  prepare(run)  process_batch(run, batch)  run_query(run, Qx, watermark b)
-          │        └── MongoDB adapter │ Hive adapter │ MapReduce adapter │ (Pig in Phase 2)
+          │        └── Pig adapter │ MapReduce adapter │ Hive adapter │ MongoDB adapter
           │
           ├─ Validator + loader ── one PostgreSQL transaction per result set (checks counts and columns)
           ▼
@@ -70,8 +69,8 @@ aggregation pipelines in `pipelines/mongodb/*.json`, run inside `mongod`.
 - **Staging collection per batch.** The raw batch is parsed once with `$merge` into one parsed
   collection, so later batches and every watermark query reuse it. `allowDiskUse` lets large groups
   spill to disk.
-- **Everything runs in one server process.** There are no job start-ups, so Q1 and Q3 take 2–3 s,
-  against about 25 s per MapReduce job.
+- **Everything runs in one server process.** There are no job start-ups, so Q1 and Q3 take a few
+  seconds, where the Hadoop engines start a YARN job (times: `results/experiments/summary.md`).
 
 ## 2. Hive pipeline
 
@@ -150,29 +149,16 @@ sort), not by holding a set of hosts in memory.
 - **One CLI session per batch and per query.** Each `hive` invocation starts a JVM and opens the Derby
   metastore before its job is submitted. That fixed cost repeats 7 times per run at N = 1,000,000
   (4 batches + 3 queries) and is part of the measured runtime. HiveServer2 would remove it, but it is
-  out of scope (`PLAN.md`); the cost is reported, not hidden.
+  out of scope; the cost is reported, not hidden.
 - **Derby metastore.** Embedded and single-user, which is enough because only one run happens at a time
   (the controller holds a run lock).
 
-## 3. MongoDB vs Hive at a glance
-
-| | MongoDB | Hive |
-|---|---|---|
-| programming model | aggregation stages (JSON), run inside one server process | SQL; Hive compiles it to MapReduce jobs on YARN |
-| raw batch | documents in a staging collection | files in HDFS, one partition of an external table |
-| parsed data | one collection + index on `{batch_id, is_valid}` | one ORC table, one partition per batch |
-| malformed records | `is_valid: false` documents with the raw line | `malformed_logs` partition |
-| distinct count | two `$group` stages | `COUNT(DISTINCT host)`; Hive sorts by `(group, host)` |
-| top 20 | `$sort` + `$limit` | `ORDER BY … LIMIT 20` (a second job, one reducer) |
-| fixed cost per step | none | a `hive` session (JVM + metastore) plus a YARN job, 7 sessions and 8 jobs per run |
-| Phase 1 runtime at N = 1,000,000 | stored runs: `results/phase1/summary.txt` | stored runs: `results/phase1/summary.txt` |
-
-## 4. MapReduce pipeline (implemented; presented in Phase 2)
+## 3. MapReduce pipeline
 
 **Technology:** Hadoop 3.3.6, HDFS + YARN on one node, Java 8 jobs in `pipelines/mapreduce/src/.../mr/`
 (8 classes, about 750 lines), packed into `logetl-mr.jar` before the timed section starts.
 
-### 4.1 Data flow
+### 3.1 Data flow
 
 ```
  batch b (raw bytes)
@@ -193,7 +179,7 @@ sort), not by holding a set of hosts in memory.
 
 A run with 4 batches launches 8 YARN jobs: 4 parse jobs and 4 query jobs.
 
-### 4.2 The jobs
+### 3.2 The jobs
 
 | query | map emits (key → value) | combiner | shuffle / reduce | reducers |
 |---|---|---|---|---|
@@ -211,21 +197,60 @@ hosts in order, so it counts distinct hosts with O(1) memory.
 **Combiners** pre-aggregate `(count, bytes)` on the map side, so the shuffle moves per-key partial sums,
 not one record per request.
 
-### 4.3 Design choices
+### 3.3 Design choices
 
 - Parsing is a map-only job: no shuffle is needed to classify a line, and the parsed TSV is reused by
   all three queries and by every later watermark.
 - Results are cumulative over batches 1..b. A top-20 list and distinct-host counts cannot be added up
   across batches, so each query job reads the parsed output of all batches so far.
-- Cost: every job pays about 20 s of YARN start-up, which dominates small batches.
+- Cost: every job pays a fixed YARN start-up, which dominates small batches (per-batch times:
+  `results/experiments/summary.md`).
 
-## 5. Phase 2: Pig, and MapReduce on stage
+## 4. Pig pipeline
 
-Pig runs on the same Hadoop cluster and plugs in as one more adapter behind the same interface. The
-controller, batcher, loader, schema and reports stay unchanged.
+**Technology:** Apache Pig 0.17.0 in MapReduce mode on the same Hadoop 3.3.6 cluster. The ETL and queries are
+Pig Latin scripts in `pipelines/pig/*.pig`; the adapter (`logetl/engines/pig.py`) runs each one with
+`pig -x mapreduce -f`, passing input and output paths and the batch id as `-param`s.
 
-- **Pig:** `LOAD` the raw batch → `REGEX_EXTRACT_ALL` with the same `LINE_REGEX` → `SPLIT` valid / malformed
-  → `GROUP` / `FOREACH … GENERATE` / `ORDER` / `LIMIT 20` for the queries.
-- `tests/test_spec_consistency.py` then also checks the regexes in the `.pig` file.
-- The MapReduce pipeline (section 4) already runs and is verified (`results/phase1/`); Phase 2 presents
-  it next to Pig and compares all four pipelines across batch sizes.
+### 4.1 Data flow
+
+```
+ batch b (raw bytes)
+   │  Python: HDFS create  /logetl/pig/<run>/raw/batch_0000b/batch.log    (unchanged bytes)
+   ▼
+ etl_batch.pig   (one `pig` session per batch)
+   raw     = LOAD … USING TextLoader()                         one chararray per line
+   matched = REGEX_EXTRACT_ALL(line, LINE_REGEX)               NULL tuple = malformed
+   SPLIT matched INTO valid, malformed
+   FLATTEN + CASE month + REGEX_EXTRACT_ALL(request, REQUEST_REGEX) + casts, bytes '-' → 0
+   STORE … parsed (TSV: batch_id + 9 fields)   STORE … malformed (raw line)
+   STORE … stats = GROUP ALL → COUNT_STAR, SUM(ok)             ── read by the adapter → etl_batch row
+   ▼
+ q1/q2/q3_*.pig over the parsed directories of batches 1..b
+   Q1  GROUP BY (log_date, status_code) → COUNT_STAR, SUM
+   Q2  FILTER path not null → GROUP BY path → nested DISTINCT host → ORDER count DESC, path ASC → LIMIT 20
+   Q3  GROUP BY (log_date, log_hour) → nested FILTER 400–599, nested DISTINCT host → rate
+   → Python reads the small result → PostgreSQL
+```
+
+### 4.2 Design choices
+
+- **Match once.** `REGEX_EXTRACT_ALL` returns every capture group of one match, so each regex appears once
+  (Hive needs 13 copies). A NULL tuple marks a malformed line.
+- **The request regex always matches**, so `FLATTEN` never meets a NULL tuple and no valid record is lost.
+- **Nested `DISTINCT` inside `FOREACH`** gives exact distinct hosts without a UDF.
+- **`COUNT_STAR` and `SUM` are algebraic**, so Q1 and the batch statistics can use a combiner.
+- Cost: every script starts a Pig JVM, compiles a plan and submits its jobs.
+
+## 5. The four pipelines at a glance
+
+| | Pig | MapReduce | Hive | MongoDB |
+|---|---|---|---|---|
+| programming model | dataflow script compiled to MapReduce jobs | Java map / combine / reduce code | SQL compiled to MapReduce jobs | aggregation stages (JSON) in one server process |
+| raw batch | HDFS file | HDFS file | HDFS file, one partition of an external table | documents in a staging collection |
+| parsed data | TSV files per batch | TSV files per batch | ORC table, one partition per batch | one collection + index on `{batch_id, is_valid}` |
+| malformed records | own output directory | own output directory | `malformed_logs` partition | `is_valid: false` documents with the raw line |
+| distinct count | nested `DISTINCT` | secondary sort, O(1) memory | `COUNT(DISTINCT host)` (sort by group, host) | two `$group` stages |
+| top 20 | `ORDER` + `LIMIT` | local top 20 per mapper, one reducer | `ORDER BY … LIMIT 20` | `$sort` + `$limit` |
+| fixed cost per batch | Pig JVM + plan + YARN job | client JVM + YARN job | Hive JVM + metastore + YARN job | none |
+| runtimes | `results/experiments/summary.md` | same | same | same |
