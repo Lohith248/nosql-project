@@ -38,7 +38,6 @@ def load_report(store: Store, run_id: int, watermark: int | None = None) -> dict
         "watermark": wm,
         "batches": store.get_batches(run_id),
         "execs": {e["query_id"]: e for e in execs},
-        "snapshots": sorted({e["batch_id"] for e in store.get_query_execs(run_id)}),
         "results": {q: store.get_results(run_id, q, wm) for q in spec.QUERY_IDS},
         "malformed": store.get_malformed(run_id, limit=20),
     }

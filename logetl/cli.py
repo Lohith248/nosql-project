@@ -226,7 +226,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--batch-size", "-b", type=int, help="input records per batch (default from config)")
     r.add_argument("--snapshot-every", type=int, default=None,
                    help="also emit cumulative result snapshots every K batches (0 = final only)")
-    r.add_argument("--label", default="manual", choices=["manual", "experiment", "demo"])
+    r.add_argument("--label", default="manual", choices=["manual", "experiment", "phase2", "demo"])
     r.add_argument("--report", action="store_true", help="print the report after the run")
     r.set_defaults(func=cmd_run)
 
@@ -247,7 +247,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     v = sub.add_parser("verify", help="check that all pipelines produced identical results")
     v.add_argument("--batch-size", type=int)
-    v.add_argument("--label", choices=["manual", "experiment", "demo"])
+    v.add_argument("--label", choices=["manual", "experiment", "phase2", "demo"])
     v.add_argument("--runs", type=int, nargs="+")
     v.add_argument("--oracle", action="store_true", help="also compare with the independent test oracle")
     v.set_defaults(func=cmd_verify)

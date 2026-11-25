@@ -9,6 +9,8 @@ import org.apache.hadoop.mapreduce.Job;
 import org.apache.hadoop.util.Tool;
 import org.apache.hadoop.util.ToolRunner;
 
+import java.util.Locale;
+
 /**
  * Entry point used by the LogETL controller:
  * <pre>
@@ -55,7 +57,7 @@ public class LogEtlDriver extends Configured implements Tool {
                     return 1;
                 }
                 Counters c = job.getCounters();
-                json = String.format("{\"job\":\"parse\",\"total\":%d,\"valid\":%d,\"malformed\":%d",
+                json = String.format(Locale.ROOT, "{\"job\":\"parse\",\"total\":%d,\"valid\":%d,\"malformed\":%d",
                         c.findCounter(ParseBatchJob.Records.TOTAL).getValue(),
                         c.findCounter(ParseBatchJob.Records.VALID).getValue(),
                         c.findCounter(ParseBatchJob.Records.MALFORMED).getValue());
@@ -94,7 +96,7 @@ public class LogEtlDriver extends Configured implements Tool {
                 return 2;
         }
         double secs = (System.nanoTime() - t0) / 1e9;
-        System.out.println("LOGETL_RESULT " + json + String.format(",\"seconds\":%.3f}", secs));
+        System.out.println("LOGETL_RESULT " + json + String.format(Locale.ROOT, ",\"seconds\":%.3f}", secs));
         return 0;
     }
 

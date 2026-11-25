@@ -1,6 +1,7 @@
 package edu.das839.logetl.mr;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -25,7 +26,7 @@ public final class LogRecordParser {
     static {
         String[] m = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
         for (int i = 0; i < m.length; i++) {
-            MONTH.put(m[i], String.format("%02d", i + 1));
+            MONTH.put(m[i], String.format(Locale.ROOT, "%02d", i + 1));
         }
     }
 
