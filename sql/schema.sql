@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS etl_run (
     engine_info        TEXT,
     host_info          TEXT,
     error_message      TEXT,
-    label              TEXT        NOT NULL DEFAULT 'manual',   -- manual | experiment | selftest
+    label              TEXT        NOT NULL DEFAULT 'manual',   -- manual | experiment (Phase 1) | phase2 | demo | selftest
     CHECK (status <> 'SUCCESS' OR (valid_records + malformed_records = total_records))
 );
 ALTER TABLE etl_run ADD COLUMN IF NOT EXISTS label TEXT NOT NULL DEFAULT 'manual';
