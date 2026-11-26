@@ -1,5 +1,4 @@
-# dataset (download with setup/download_dataset.sh - official files, not redistributed)
-data/raw/*.gz
+# dataset: the two official .gz files ARE committed (data/raw/); decompressed copies are not
 data/raw/*.log
 data/raw/access_log_*
 
@@ -16,6 +15,12 @@ pig_*.log
 .venv/
 .streamlit/secrets.toml
 results/.oracle_cache.json
+
+# LaTeX build files
+docs/report/*.aux
+docs/report/*.log
+docs/report/*.out
+docs/report/*.toc
 
 # submission package
 /*.zip
