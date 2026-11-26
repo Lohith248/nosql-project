@@ -5,7 +5,7 @@
 | 1 | Source code and scripts for all implemented pipelines | `pipelines/pig`, `pipelines/mapreduce` (Java), `pipelines/hive`, `pipelines/mongodb`; the tool in `logetl/`, the web UI in `ui/` |
 | 2 | Git repository link | <https://github.com/Lohith248/nosql-project> |
 | 3 | Compact report in PDF form | `docs/report/LogETL_Report.pdf` |
-| 4 | Video presentation | handed in separately |
+| 4 | Video presentation | handed in separately; slides, speaker script and demo script in `docs/presentation/` |
 | 5 | Relational schema and load scripts | schema: `sql/schema.sql`; database set-up: `setup/setup_postgres.sh`; loader: `logetl/db.py` and `logetl/results.py` |
 | 6 | Sample outputs | `results/sample_outputs/`, runtimes and charts in `results/experiments/` (guide: `results/README.md`) |
 
@@ -15,8 +15,9 @@
 git archive --format=zip --prefix=LogETL/ -o LogETL_Submission.zip HEAD
 ```
 
-It holds every committed file and nothing else. The dataset is not included: `setup/download_dataset.sh`
-downloads the two official files and checks them.
+It holds every committed file and nothing else, including the two official dataset files in `data/raw/`
+(about 37 MB). For a smaller zip without them, add `':!data/raw/*.gz'` at the end of the command; then
+`setup/download_dataset.sh` downloads and checks them.
 
 ## Reproduce everything
 
@@ -26,7 +27,7 @@ Inside Ubuntu (WSL), in the project folder:
 sudo bash setup/install_system_packages.sh
 bash setup/install_bigdata_stack.sh
 sudo bash setup/setup_postgres.sh
-bash setup/download_dataset.sh
+bash setup/download_dataset.sh                 # only if data/raw/*.gz is missing
 bash setup/start_services.sh && source setup/env.sh
 
 python -m unittest discover -s tests -t .      # unit and UI tests
@@ -35,7 +36,11 @@ WARMUP=1 bash scripts/run_experiments.sh       # 48 timed full-data runs, severa
 ./logetl.sh verify --label phase2 --oracle     # full-data equivalence at every batch size
 python scripts/plot_experiments.py             # results/experiments/
 python scripts/export_sample_outputs.py        # results/sample_outputs/
-python docs/report/make_numbers.py             # numbers used in the report
+python scripts/make_results_summary.py         # results/RESULTS.md + results/insights/
+python docs/report/make_report_numbers.py      # numbers used in the report
+python docs/diagrams/export_diagrams.py        # diagram images (needs Node.js + Chrome)
+python docs/presentation/build_deck.py         # slide deck
 ```
 
-Then build the report from `docs/report/` with `pdflatex report.tex` (twice).
+Then build the report in `docs/report/` with `pdflatex -jobname=LogETL_Report report.tex` (twice); see
+`docs/report/README.md`.
