@@ -2,8 +2,12 @@
 
 Every file here is written by a script from runs stored in PostgreSQL. Nothing is typed by hand.
 
+**Start with [`RESULTS.md`](RESULTS.md)**: every number of Phase 2 on one page, with the charts.
+
 | path | content | written by |
 |---|---|---|
+| `RESULTS.md` | all results in one page: headline numbers, dataset, runtimes, cost per batch, breakdown, query times, correctness, what the queries found, run conditions | `python scripts/make_results_summary.py` |
+| `insights/*.png` | charts of the query answers: requests per day (Q1), top 20 resources (Q2), error rate per hour (Q3) | same |
 | `experiments/summary.md`, `summary.csv` | runtime mean / min / max, ETL and query time, per pipeline and batch size | `python scripts/plot_experiments.py` |
 | `experiments/runtime_table.md` | the same, as one batch size by pipeline table | same |
 | `experiments/*.png` | charts used in the report | same |

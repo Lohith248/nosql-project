@@ -24,7 +24,9 @@ from logetl.db import Store  # noqa: E402
 
 OUT = ROOT / "results" / "experiments"
 OUT.mkdir(parents=True, exist_ok=True)
-COLORS = {"mapreduce": "#2563eb", "pig": "#d97706", "hive": "#059669", "mongodb": "#7c3aed"}
+# one colour per pipeline, the same in the README, report and slides; markers keep them apart without colour
+COLORS = {"mapreduce": "#2B6CB0", "pig": "#B03A7A", "hive": "#B4741A", "mongodb": "#2F7D4F"}
+MARKERS = {"mapreduce": "o", "pig": "s", "hive": "^", "mongodb": "D"}
 ORDER = ["mapreduce", "pig", "hive", "mongodb"]
 
 
@@ -103,7 +105,7 @@ def main() -> None:
     fig, ax = plt.subplots(figsize=(7.2, 3.6))
     for p in ORDER:
         xs = [b for b in sizes if (p, b) in by]
-        ax.plot(xs, [by[(p, b)]["runtime_mean"] for b in xs], marker="o", color=COLORS[p], label=p, linewidth=2)
+        ax.plot(xs, [by[(p, b)]["runtime_mean"] for b in xs], marker=MARKERS[p], color=COLORS[p], label=p, linewidth=2)
     ax.set_xscale("log")
     ax.set_xticks(sizes)
     ax.set_xticklabels([f"{b // 1000:,}k" for b in sizes])
@@ -137,7 +139,7 @@ def main() -> None:
     fig, ax = plt.subplots(figsize=(7.2, 3.2))
     for p in ORDER:
         xs = [b for b in sizes if (p, b) in by]
-        ax.plot(xs, [by[(p, b)]["per_batch_s"] for b in xs], marker="o", color=COLORS[p], label=p, linewidth=2)
+        ax.plot(xs, [by[(p, b)]["per_batch_s"] for b in xs], marker=MARKERS[p], color=COLORS[p], label=p, linewidth=2)
     ax.set_xscale("log")
     ax.set_xticks(sizes)
     ax.set_xticklabels([f"{b // 1000:,}k" for b in sizes])
