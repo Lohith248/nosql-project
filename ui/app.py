@@ -1,12 +1,12 @@
 """LogETL web interface, Phase 1 (Streamlit): MongoDB and Hive.
 
-Start with:  bash ui/run_ui.sh      then open http://localhost:8501
+Start with:  APP=ui/app.py bash ui/run_ui.sh      then open http://localhost:8501
 
 * Run          - choose ONE pipeline and a batch size, start the ETL, follow the batches,
                  then see the results of Q1, Q2 and Q3.
 * Past results - open the results of any earlier run (read from PostgreSQL).
 
-The full interface with run comparisons and service checks is ui/app_full.py (Phase 2).
+The default interface, with all four pipelines and the comparisons, is ui/app_full.py (Phase 2).
 """
 from __future__ import annotations
 

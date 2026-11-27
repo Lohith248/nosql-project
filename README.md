@@ -514,7 +514,7 @@ bash setup/start_services.sh            # HDFS, YARN, JobHistory, MongoDB (Postg
 **Web UI:** double-click `START_UI.cmd` in Windows, or run `bash ui/run_ui.sh` in Ubuntu, then open
 <http://localhost:8501>. `START_UI.cmd` uses the WSL distro named `Ubuntu`; if yours has another name
 (see `wsl -l`), set `LOGETL_DISTRO` once, for example `setx LOGETL_DISTRO Ubuntu-22.04` in PowerShell.
-`APP=ui/app_full.py bash ui/run_ui.sh` starts the full interface (Run, Reports, Compare, Services).
+The UI has six pages: Overview, Run (all four pipelines, live progress), Results, Engines, Compare and System; see [`ui/README.md`](ui/README.md). `APP=ui/app.py bash ui/run_ui.sh` starts the smaller Phase 1 UI.
 
 ## 14. Verification
 

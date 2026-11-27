@@ -30,12 +30,49 @@ From `docs/project_statement.pdf`, Phase 2:
 - [ ] **all members present**, **webcams on**, **names visible**, everyone speaking
 - [ ] the work and the contribution of each member clearly visible
 
-The demo (section 4) covers the first five points. The speaker split (section 2) covers the rest.
+The app-led plan (section 2) covers all of them: the live run in tab A is the demo.
 
-## 2. Running order and speaker split
+## 2. Recommended format: present from the app
+
+Present the video **from the web UI** (`ui/app_full.py`, the default UI), not from slides. The app has one
+page for every part of the story, every number on it is read live from PostgreSQL, and the live run is the
+demo the statement asks for. Use only three slides: title and team, contributions, takeaways
+(slides 1, 19 and 20 of the deck).
+
+Open **two browser tabs** on <http://localhost:8501>:
+
+- **Tab A, the live run.** Start it right after the introduction and leave the tab alone: closing or
+  reloading it stops the run. Hive at batch size 1,000,000 takes about 7 to 8 minutes, enough to cover
+  speakers 1 and 2. If time is short, use MongoDB at 1,000,000 (about 4 minutes).
+- **Tab B, everything else.** All speakers present from here while the run continues in tab A.
+
+Owner names are placeholders until the team fills them in (Lohith: Hive).
+
+| # | speaker | tab and page | what to show | time |
+|---|---|---|---|---|
+| 0 | all | slide 1 | names and roles, one sentence each | 0:45 |
+| 1 | Pig owner | B · **Overview** | the task, the dataset numbers, "How one run works" (the batcher only cuts lines; the engine does all the work), the three queries | 2:00 |
+| – | Pig owner | A · **Run** | choose **Hive**, batch size **1,000,000**, start. Point at "What will happen": 4 batches, average batch size, expected time | 0:45 |
+| 1 | Pig owner | B · **Engines → Pig** | the data flow, `REGEX_EXTRACT_ALL` and `SPLIT` in the ETL code, Q2 in Pig Latin, measured cost per batch | 1:30 |
+| 2 | MapReduce owner | B · **Overview → "One grammar"** | the regex, the first July line split into fields, the one malformed line | 1:00 |
+| 2 | MapReduce owner | B · **Run** (do not press Run) | click the batch sizes 100k → 1M: batches 35 → 4, average batch size; batch IDs 1..k; results with batch_id k cover batches 1..k | 1:00 |
+| 2 | MapReduce owner | B · **Engines → MapReduce** | map-only `ParseBatchJob`, combiner, Q2 as two chained jobs with secondary sort, the "Code lines" card (most code of the four) | 1:30 |
+| 3 | Hive owner | A · **Run** (the run has finished by now) | the stage bar, the batch timings chart, **"Stored in PostgreSQL for this run"** (rows per table), this run vs the stored runs, then the report: runtime, batch size, batches, average batch size, Q1/Q2/Q3 with metadata | 2:00 |
+| 3 | Hive owner | B · **Engines → Hive** | `raw_logs` partitions, the multi-insert into ORC, Q2 as plain SQL, why Hive pays the most per batch | 1:30 |
+| 3 | Hive owner | B · **Compare → 4** | all four engines return identical rows; all stored runs equal the oracle | 0:45 |
+| 4 | MongoDB owner | B · **Engines → MongoDB** | `$regexFind`, `$merge`, no job per batch | 1:15 |
+| 4 | MongoDB owner | B · **Compare → 1, 2, 3** | runtime vs batch size (MongoDB flat, Hive steep), head to head **Hive vs MongoDB** with the reasons, where the time goes | 2:30 |
+| 4 | MongoDB owner | B · **Results** | the findings sentence above each query (busiest day, top resource, worst error hour) | 1:00 |
+| – | all | slides 19, 20 | contributions, takeaways | 1:15 |
+
+That is about 19 minutes. Rehearse once with a timer; cut the Results page first if it runs long.
+
+**Plan B (slides).** The deck still works as the main medium, followed by a separate demo on the app
+(Run page, one run, the report, Compare → 4). Its running order:
+
 
 Target length 15–18 minutes. One owner per pipeline presents that pipeline's part. The owner names below
-are placeholders until the team fills them in (Lohith: MongoDB).
+are placeholders until the team fills them in (Lohith: Hive).
 
 | # | slide | speaker | time | picture on the slide |
 |---|---|---|---|---|
@@ -74,10 +111,9 @@ seconds each, so runtime grows with the number of batches; MongoDB processes a b
 server for under a second, so its runtime stays flat. Pig and Hive need far less code than MapReduce, which
 in return is the fastest Hadoop engine.
 
-## 4. Demo script
+## 4. Demo checklist (app-led)
 
-Do this once as a dry run the day before. Run the demo with **MongoDB at batch size 500,000** (about 4
-minutes, 7 batches), so it fits the video; Hive takes 8+ minutes.
+Do one full dry run the day before, with the same pipeline and batch size.
 
 **Before recording (10 minutes ahead), in Ubuntu (WSL), in the project folder:**
 
@@ -85,9 +121,26 @@ minutes, 7 batches), so it fits the video; Hive takes 8+ minutes.
 bash setup/start_services.sh        # HDFS, YARN, MongoDB; PostgreSQL runs as a service
 source setup/env.sh
 ./logetl.sh status                  # all four pipelines READY
+bash ui/run_ui.sh                   # or double-click START_UI.cmd in Windows
 ```
 
-Close browsers and other heavy programs, plug in the charger, set the terminal font large enough to read.
+Then open <http://localhost:8501/?page=System> and press **Check the four engines**: all four READY.
+Close other heavy programs, plug in the charger, zoom the browser to 110–125 % so text is readable.
+
+**Useful deep links** (paste into tab B):
+
+| link | opens |
+|---|---|
+| `http://localhost:8501/?page=Overview` | the opening page |
+| `http://localhost:8501/?page=Engines&engine=hive` | one engine (`pig`, `mapreduce`, `hive`, `mongodb`) |
+| `http://localhost:8501/?page=Compare` | the comparison |
+| `http://localhost:8501/?page=Results&run=<id>` | the report of one stored run |
+
+**If the live run fails on camera:** say so, open **Results** with the latest stored Hive run (same report,
+same metadata), and run `./logetl.sh status` in a terminal. Do not cut the failure; restart the services
+with `bash setup/start_services.sh` and start the run again if there is time.
+
+**Command-line alternative** (also fine for the statement): the steps below show the same thing in a terminal.
 
 **On camera:**
 
