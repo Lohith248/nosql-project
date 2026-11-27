@@ -1,4 +1,4 @@
-# docs/report/ — the written reports
+# docs/report/: the written reports
 
 | file | what it is |
 |---|---|

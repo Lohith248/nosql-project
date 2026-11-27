@@ -1,4 +1,4 @@
-# docs/ — report, diagrams, presentation
+# docs/: report, diagrams, presentation
 
 | path | what it is |
 |---|---|

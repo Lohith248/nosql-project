@@ -1,4 +1,4 @@
-# pipelines/ — the four engine implementations
+# pipelines/: the four engine implementations
 
 The same ETL and the same three queries, written four times, once per technology. Everything here runs
 **inside the engine**; the Python adapter for each folder (in [`../logetl/engines/`](../logetl/engines))
@@ -17,7 +17,7 @@ one differs.
 | one-time set-up | – | `mapreduce/build.sh` (jar) | `hive/00_create_tables.hql` | indexes created by the adapter |
 | adapter | `logetl/engines/pig.py` | `logetl/engines/mapreduce.py` | `logetl/engines/hive.py` | `logetl/engines/mongodb.py` |
 
-## pig/ — Pig Latin, MapReduce mode on YARN
+## pig/: Pig Latin, MapReduce mode on YARN
 
 | file | what it does |
 |---|---|
@@ -26,7 +26,7 @@ one differs.
 | `q2_top_resources.pig` | `GROUP` by path with a nested `DISTINCT` host count, `ORDER BY` count desc, path asc, `LIMIT 20` |
 | `q3_hourly_errors.pig` | `GROUP` by (log_date, log_hour), errors = status 400–599, distinct error hosts |
 
-## mapreduce/ — hand-written Java jobs on YARN
+## mapreduce/: hand-written Java jobs on YARN
 
 `build.sh` compiles `src/` into `target/logetl-mr.jar` (not in git). Classes in
 `src/main/java/edu/das839/logetl/mr/`:
@@ -42,7 +42,7 @@ one differs.
 | `CompositeKey` | partitioner and grouping comparator for the secondary sorts |
 | `LongPairWritable` | two longs (count + bytes, or total + errors), mergeable by addition |
 
-## hive/ — HiveQL, Hive 3 on MapReduce/YARN, ORC tables
+## hive/: HiveQL, Hive 3 on MapReduce/YARN, ORC tables
 
 | file | what it does |
 |---|---|
@@ -50,7 +50,7 @@ one differs.
 | `etl_batch.hql` | one multi-insert per batch: `RLIKE` + `regexp_extract` into `parsed_logs`, non-matching lines into `malformed_logs`, counts into `batch_stats` |
 | `q1/q2/q3_*.hql` | plain SQL over partitions `batch_id <= b`: `GROUP BY`, `COUNT(DISTINCT host)`, `ORDER BY … LIMIT 20`, written to an HDFS directory the adapter reads |
 
-## mongodb/ — aggregation pipelines inside mongod
+## mongodb/: aggregation pipelines inside mongod
 
 Each `.json` file is one aggregation pipeline (a list of stages) with a `description`. The adapter
 replaces the `"__MATCH__"` placeholder with the run and batch filter.

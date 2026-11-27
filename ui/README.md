@@ -1,4 +1,4 @@
-# ui/ — web interface (Streamlit)
+# ui/: web interface (Streamlit)
 
 | file | what it is |
 |---|---|

@@ -1,4 +1,4 @@
-# LogETL — Multi-Pipeline ETL and Reporting Framework for Web-Server Log Analytics
+# LogETL: Multi-Pipeline ETL and Reporting Framework for Web-Server Log Analytics
 
 **DAS 839 – NoSQL Systems · End Semester Project · Groups 4 and 29**
 
@@ -66,7 +66,7 @@ flowchart TB
         U(["👤 User"]) --> IF["CLI · interactive menu · web UI<br/>choose ONE pipeline + batch size N"]
     end
 
-    subgraph CORE["LogETL tool (Python) — identical for every pipeline"]
+    subgraph CORE["LogETL tool (Python), identical for every pipeline"]
         direction LR
         CTRL["Controller<br/>run lifecycle · timer t0 → t1"] --> BAT["Batcher<br/>2 official .gz files → batches 1..k"]
         BAT -->|"raw lines,<br/>byte-for-byte"| ADP{{"Engine adapter<br/>check_ready · prepare<br/>process_batch · run_query"}}
@@ -174,7 +174,7 @@ sequenceDiagram
     User->>C: run --pipeline P --batch-size N
     C->>A: check_ready() + prepare()  (not timed)
     C->>P: INSERT etl_run (status RUNNING)
-    Note over C: t0 — first input read
+    Note over C: t0: first input read
     loop for each batch b = 1..k
         C->>B: next batch of N raw lines
         B-->>C: batch b
@@ -191,7 +191,7 @@ sequenceDiagram
         E-->>A: result rows
     end
     C->>P: validate + load results + metadata (one transaction)
-    Note over C,P: t1 — final COMMIT
+    Note over C,P: t1: final COMMIT
     C-->>User: runtime, counts, report
 ```
 

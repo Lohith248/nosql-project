@@ -1,4 +1,4 @@
-# LogETL — Pipeline Architecture 
+# LogETL: Pipeline Architecture 
 
 `README.md` describes the whole tool: the interface, controller, batcher, reporting, schema and the
 equivalence plan. This document goes one level deeper into the four pipelines:
@@ -183,10 +183,10 @@ A run with 4 batches launches 8 YARN jobs: 4 parse jobs and 4 query jobs.
 
 | query | map emits (key → value) | combiner | shuffle / reduce | reducers |
 |---|---|---|---|---|
-| ETL | — (map-only) | — | `MultipleOutputs`: parsed / malformed | 0 |
+| ETL | none (map-only) | none | `MultipleOutputs`: parsed / malformed | 0 |
 | Q1 daily traffic | `log_date \t status` → `(1, bytes)` | sums `(count, bytes)` | reducer sums → `request_count, total_bytes` | 2 |
 | Q2a resource aggregate | `path \t host` → `(1, bytes)`; records with no path are skipped | sums per (path, host) | custom partitioner and grouping comparator on `path`: one reduce call per path, hosts arrive **sorted**, so a host change = one more distinct host | 2 |
-| Q2b top 20 | each mapper keeps its local top 20 (`TreeSet`), emits in `cleanup()` | — | one reducer merges the local lists → global top 20, ties by path ascending | 1 |
+| Q2b top 20 | each mapper keeps its local top 20 (`TreeSet`), emits in `cleanup()` | none | one reducer merges the local lists → global top 20, ties by path ascending | 1 |
 | Q3 hourly errors | `date \t hour \t host` → `(1, isError)`; error = status 400–599 | sums per (date, hour, host) | grouping on `date \t hour`: totals, errors, and distinct error hosts (host with ≥ 1 error) from the sorted host stream; `error_rate = errors / total` | 2 |
 
 **Secondary sort for distinct counts (Q2, Q3).** A `HashSet` of hosts per group would grow with the data.

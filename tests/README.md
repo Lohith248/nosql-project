@@ -1,4 +1,4 @@
-# tests/ — unit tests, edge cases and the test oracle
+# tests/: unit tests, edge cases and the test oracle
 
 | file | what it checks | needs |
 |---|---|---|

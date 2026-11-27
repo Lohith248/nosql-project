@@ -1,4 +1,4 @@
-# scripts/ — experiments, charts and generated results
+# scripts/: experiments, charts and generated results
 
 Every file under [`../results/`](../results) is written by one of these scripts. Nothing there is typed by
 hand. Run them inside Ubuntu (WSL) after `source setup/env.sh`, except where "files only" is noted.

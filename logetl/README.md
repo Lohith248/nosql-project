@@ -1,4 +1,4 @@
-# logetl/ — the tool (Python controller)
+# logetl/: the tool (Python controller)
 
 The part that is the **same for every pipeline**: it reads the raw files, cuts batches, hands them to the
 selected engine, validates and stores the results, and reports them. It never parses or aggregates log

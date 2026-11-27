@@ -1,4 +1,4 @@
-# sql/ — PostgreSQL reporting schema and queries
+# sql/: PostgreSQL reporting schema and queries
 
 | file | what it is |
 |---|---|
