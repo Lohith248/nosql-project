@@ -180,3 +180,20 @@ services with `bash setup/start_services.sh`.
 | Why is Hive the slowest? | Each step is a new Hive session that compiles and plans its query and starts YARN jobs. | report §9 |
 | What is the one malformed line? | The last line of the July file is truncated (`alyssa.p`). It is counted and stored, not dropped. | `results/dataset_profile.json` |
 | How is runtime measured? | From the first read of the input to the commit of the final results in PostgreSQL; setup and report rendering are excluded. | README §2 |
+| Why `(?s)` and `\z` in the regex? | Java (Pig, Hive, MapReduce) and PCRE (MongoDB) treat `.` and `$` differently around line-break characters; with `(?s)` and `\z` both match every line the same way. | `logetl/spec.py` |
+| Why are timestamps in `-0400` and not UTC? | We keep the server's local time as logged, so dates and hours match the log; every record has the same zone. | report §2 |
+| Why is `error_rate` identical in every engine? | Every engine divides two counts as an IEEE-754 double, and `verify` compares the stored values exactly. | `q3_hourly_errors.*` |
+
+### Per pipeline (the member who presents it)
+
+| pipeline | question | short answer | where |
+|---|---|---|---|
+| MongoDB | How do you count distinct hosts? | Two `$group` stages: first by (path, host), then by path; the number of first-stage groups is the number of distinct hosts. No `$addToSet` array per path. | `ARCHITECTURE.md` §1.2 |
+| MongoDB | Why a staging collection? | An aggregation can only read a collection, so the raw lines are inserted unchanged, parsed once with `$merge` into the run's parsed collection, then the staging collection is dropped. | §1.1 |
+| Hive | Why a one-column raw table with `RegexSerDe '(?s)(.*)'`? | Hive's default text format splits on the byte `0x01`, which 7 real lines contain; one column keeps every line whole, as in the other engines. | §2.1 |
+| Hive | Why is the regex written 13 times? | HiveQL has no "match once, return all groups" function, so `RLIKE` plus one `regexp_extract` per field each repeat it; the consistency test checks all 13. | §2.4 |
+| Hive | What does Hive run on YARN? | `EXPLAIN`: one job per ETL batch, one for Q1, two for Q2 (aggregate, then sort and limit), one for Q3; 8 jobs at 4 batches. | §2.3, `results/phase1/hive_explain.txt` |
+| MapReduce | Distinct hosts without running out of memory? | Secondary sort: key `group<TAB>host`, partitioned and grouped by the group only (`CompositeKey`), so a reducer sees the hosts in order and counts changes. | §3.2 |
+| MapReduce | How is the top 20 found? | A second job: every mapper keeps a local top 20, one reducer merges them, ties broken by path ascending. | §3.2 |
+| Pig | How are malformed lines separated? | `REGEX_EXTRACT_ALL` returns a NULL tuple when the line does not match; `SPLIT` sends those to the malformed output. | §4.1 |
+| Pig | Why is Pig faster than Hive here? | Both compile to MapReduce jobs. Hive also opens a metastore session for every step and evaluates the regex 13 times per line; Pig matches it once. The measured cost per extra batch is lower for Pig. | §4.2, `results/RESULTS.md` §4 |
