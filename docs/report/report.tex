@@ -1149,10 +1149,23 @@ and their ability to spread the work would matter more.
 % ================================================================ 11
 \section{Running the tool, repository and team}\label{sec:run}
 
-% TODO(C2): add the Phase 2 web UI screenshots (all four pipelines) once the UI is final.
 \textbf{Interface.} The user selects exactly one pipeline and a batch size, from the command line, the interactive
-menu (\code{./logetl.sh menu}) or the web interface (\code{http://localhost:8501}). The report shows the results with
-the pipeline, query name, runtime, batch IDs, batch size and average batch size, as text, HTML or in the web UI.
+menu (\code{./logetl.sh menu}) or the web interface (\code{http://localhost:8501}, Figure~\ref{fig:ui}). The report
+shows the results with the pipeline, query name, runtime, batch IDs, batch size and average batch size, as text, HTML
+or in the web UI. The web UI reads every number from PostgreSQL; its Compare page draws the runtimes of
+Section~\ref{sec:results} from the stored runs.
+
+\begin{figure}[h]
+\centering
+{\setlength{\fboxsep}{0pt}\color{rule}%
+\fbox{\includegraphics[width=0.485\textwidth,trim=500 360 0 40,clip]{figures/ui_app_run.png}}\hfill
+\fbox{\includegraphics[width=0.485\textwidth,trim=500 720 0 40,clip]{figures/ui_app_results.png}}}\\[4pt]
+{\setlength{\fboxsep}{0pt}\color{rule}\fbox{\includegraphics[width=0.85\textwidth,trim=500 1000 0 40,clip]{figures/ui_app_compare.png}}}
+\caption{The web interface. Top left: the Run page, where exactly one of the four pipelines and a batch size are
+chosen. Top right: the report of a stored run with the execution metadata the statement asks for. Bottom: the
+Compare page, runtime against batch size from the stored experiment runs.}
+\label{fig:ui}
+\end{figure}
 
 {\small
 \begin{tabularx}{\textwidth}{@{}l X@{}}
