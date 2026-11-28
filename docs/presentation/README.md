@@ -1,20 +1,20 @@
 # Presentation and video kit
 
-Everything needed to make the Phase 2 slides and record the video, without asking anyone where a number
-or a picture comes from.
+Everything needed to record the Phase 2 video: the deck, the full speaker script and the live demo.
 
 | file | what it is |
 |---|---|
-| [`LogETL_Slides.pptx`](LogETL_Slides.pptx) | **starter deck, 20 slides, 16:9**, with a speaker script in the notes of every slide. Open it in PowerPoint or upload it to Google Slides and restyle freely. |
-| [`build_deck.py`](build_deck.py) | rebuilds the deck from the stored results, the diagrams and the pipeline code: `python docs/presentation/build_deck.py` |
-| [`../diagrams/`](../diagrams) | the 8 architecture diagrams as PNG (slides) and SVG (print); regenerate with `python docs/diagrams/export_diagrams.py` |
+| [`LogETL_Final_Deck.pptx`](LogETL_Final_Deck.pptx) | **the deck: 26 slides, 16:9, 20 minutes**, with the spoken words and the demo clicks in the notes of every slide. The bottom-right corner of every slide is left empty for the webcam. |
+| [`SPEAKER_SCRIPT.md`](SPEAKER_SCRIPT.md) | the same script as one document for rehearsal: recording checklist, slide by slide, and each person's slides and time |
+| [`build_final_deck.py`](build_final_deck.py) | rebuilds the deck and the script: `python docs/presentation/build_final_deck.py` |
+| [`excalidraw/`](excalidraw) | the hand-drawn diagrams and charts (`.excalidraw` + PNG); redraw with `python docs/presentation/excalidraw/make_diagrams.py` (needs Node, `puppeteer-core` and Edge or Chrome) |
+| [`preview/`](preview) | every slide as a PNG |
+| [`logos/`](logos) | the engine logos used on the slides |
 | [`../../results/RESULTS.md`](../../results/RESULTS.md) | **every number** of the project in one page, generated from the stored runs |
-| [`../../results/experiments/`](../../results/experiments) | runtime charts (PNG) |
-| [`../../results/insights/`](../../results/insights) | charts of the query answers (traffic per day, top 20, error rate per hour) |
 | [`../report/LogETL_Report.pdf`](../report/LogETL_Report.pdf) | the written report; same story in more depth |
 
-**Rule for slides:** take numbers only from `results/RESULTS.md` (or rebuild the deck). Never type a
-runtime from memory; the examiners can check every number against the repository.
+**Rule for slides:** take numbers only from `results/RESULTS.md`. Never type a runtime from memory; the
+examiners can check every number against the repository.
 
 ---
 
@@ -30,75 +30,23 @@ From `docs/project_statement.pdf`, Phase 2:
 - [ ] **all members present**, **webcams on**, **names visible**, everyone speaking
 - [ ] the work and the contribution of each member clearly visible
 
-The app-led plan (section 2) covers all of them: the live run in tab A is the demo.
+## 2. How the video runs
 
-## 2. Recommended format: present from the app
+Slides, with one live run inside them. Lohith shares the screen and does every click; the others say what to
+show. Speakers: Parikshith (Pig), Lakshya (MapReduce), Lohith (Hive), Sahasra (MongoDB), about 5 minutes each.
 
-Present the video **from the web UI** (`ui/app_full.py`, the default UI), not from slides. The app has one
-page for every part of the story, every number on it is read live from PostgreSQL, and the live run is the
-demo the statement asks for. Use only three slides: title and team, contributions, takeaways
-(slides 1, 19 and 20 of the deck).
+| slides | speaker | what happens |
+|---|---|---|
+| 1 | all | names and pipelines |
+| 2 to 9 | Parikshith | task, data, architecture, one run; **slide 6 starts the live Hive run** at batch size 1,000,000 (tab A); the four engines and Q2 as group slides; Pig |
+| 10 to 13 | Lakshya | grammar, batching, MapReduce, why small batches hurt Hadoop |
+| 14 to 16 | Lohith | PostgreSQL schema, correctness, Hive |
+| 17 to 22 | Sahasra | MongoDB, experiment, runtime, where the time goes, findings, comparison |
+| 23, 24 | Lohith, Lakshya, Sahasra | demo setup, then the **live demo**: the finished run, its report, two psql queries, Compare, Results |
+| 25, 26 | all | who did what, takeaways |
 
-Open **two browser tabs** on <http://localhost:8501>:
-
-- **Tab A, the live run.** Start it right after the introduction and leave the tab alone: closing or
-  reloading it stops the run. Hive at batch size 1,000,000 takes about 7 to 8 minutes, enough to cover
-  speakers 1 and 2. If time is short, use MongoDB at 1,000,000 (about 4 minutes).
-- **Tab B, everything else.** All speakers present from here while the run continues in tab A.
-
-Owner names are placeholders until the team fills them in (Lohith: Hive).
-
-| # | speaker | tab and page | what to show | time |
-|---|---|---|---|---|
-| 0 | all | slide 1 | names and roles, one sentence each | 0:45 |
-| 1 | Pig owner | B · **Overview** | the task, the dataset numbers, "How one run works" (the batcher only cuts lines; the engine does all the work), the three queries | 2:00 |
-| – | Pig owner | A · **Run** | choose **Hive**, batch size **1,000,000**, start. Point at "What will happen": 4 batches, average batch size, expected time | 0:45 |
-| 1 | Pig owner | B · **Engines → Pig** | the data flow, `REGEX_EXTRACT_ALL` and `SPLIT` in the ETL code, Q2 in Pig Latin, measured cost per batch | 1:30 |
-| 2 | MapReduce owner | B · **Overview → "One grammar"** | the regex, the first July line split into fields, the one malformed line | 1:00 |
-| 2 | MapReduce owner | B · **Run** (do not press Run) | click the batch sizes 100k → 1M: batches 35 → 4, average batch size; batch IDs 1..k; results with batch_id k cover batches 1..k | 1:00 |
-| 2 | MapReduce owner | B · **Engines → MapReduce** | map-only `ParseBatchJob`, combiner, Q2 as two chained jobs with secondary sort, the "Code lines" card (most code of the four) | 1:30 |
-| 3 | Hive owner | A · **Run** (the run has finished by now) | the stage bar, the batch timings chart, **"Stored in PostgreSQL for this run"** (rows per table), this run vs the stored runs, then the report: runtime, batch size, batches, average batch size, Q1/Q2/Q3 with metadata | 2:00 |
-| 3 | Hive owner | B · **Engines → Hive** | `raw_logs` partitions, the multi-insert into ORC, Q2 as plain SQL, why Hive pays the most per batch | 1:30 |
-| 3 | Hive owner | B · **Compare → 4** | all four engines return identical rows; all stored runs equal the oracle | 0:45 |
-| 4 | MongoDB owner | B · **Engines → MongoDB** | `$regexFind`, `$merge`, no job per batch | 1:15 |
-| 4 | MongoDB owner | B · **Compare → 1, 2, 3** | runtime vs batch size (MongoDB flat, Hive steep), head to head **Hive vs MongoDB** with the reasons, where the time goes | 2:30 |
-| 4 | MongoDB owner | B · **Results** | the findings sentence above each query (busiest day, top resource, worst error hour) | 1:00 |
-| – | all | slides 19, 20 | contributions, takeaways | 1:15 |
-
-That is about 19 minutes. Rehearse once with a timer; cut the Results page first if it runs long.
-
-**Plan B (slides).** The deck still works as the main medium, followed by a separate demo on the app
-(Run page, one run, the report, Compare → 4). Its running order:
-
-
-Target length 15–18 minutes. One owner per pipeline presents that pipeline's part. The owner names below
-are placeholders until the team fills them in (Lohith: Hive).
-
-| # | slide | speaker | time | picture on the slide |
-|---|---|---|---|---|
-| 1 | Title, team | all, one by one | 0:30 | – |
-| 2 | The task | opener | 0:45 | – |
-| 3 | The data | opener | 0:45 | dataset tables (generated) |
-| 4 | Architecture | architecture owner | 1:30 | `diagrams/01_architecture.png` |
-| 5 | One run, step by step | architecture owner | 0:45 | `diagrams/03_run_sequence.png` |
-| 6 | Parsing | Pig owner | 1:00 | `diagrams/05_parsing.png` |
-| 7 | Batching | MapReduce owner | 1:15 | `diagrams/04_batching.png` |
-| 8 | The four pipelines | each owner, one sentence | 1:30 | `diagrams/06_pipelines.png` |
-| 9 | Q2 in four languages | each owner reads own box | 1:00 | code from `pipelines/` |
-| 10 | Reporting schema | Hive owner | 1:00 | `diagrams/07_schema.png` |
-| 11 | Correctness | MongoDB owner | 1:00 | `diagrams/08_correctness.png` |
-| 12 | Experiment set-up | experiments owner | 0:45 | – |
-| 13 | Runtime vs batch size | experiments owner | 1:30 | `experiments/runtime_vs_batch_size.png` |
-| 14 | Cost of one batch | experiments owner | 1:15 | `experiments/seconds_per_batch.png` |
-| 15 | Where the time goes | experiments owner | 0:45 | `experiments/runtime_breakdown.png`, `query_times.png` |
-| 16 | What the queries found | query owner | 1:00 | `insights/*.png` |
-| 17 | Comparison | closer | 1:30 | table (generated) |
-| 18 | **Live demo** | demo owner | 3:00–4:00 | screen share |
-| 19 | Team and contributions | all | 0:30 | fill in the contribution column |
-| 20 | Takeaways | closer | 0:45 | – |
-
-The full speaker script is in the notes of each slide (PowerPoint: View → Notes). The script states the
-facts; say them in your own words.
+The exact words and clicks are in `SPEAKER_SCRIPT.md`. If no live run finishes, record the demo again: the
+statement requires a live run.
 
 ## 3. The story in one paragraph
 
@@ -106,12 +54,12 @@ The statement asks for one tool, not four scripts. We kept everything identical 
 batcher, one grammar embedded in all four languages, one schema, one loader, one oracle. That makes the
 comparison fair, and it lets us prove correctness: every full-data run of every pipeline returns exactly the
 rows of an independent oracle. With correctness settled, the experiment isolates the engine. The finding is
-that batching has a price that depends on the engine: on Hadoop every batch starts YARN jobs, about 20–40
-seconds each, so runtime grows with the number of batches; MongoDB processes a batch inside a running
-server for under a second, so its runtime stays flat. Pig and Hive need far less code than MapReduce, which
+that batching has a price that depends on the engine. On Hadoop every batch starts new YARN jobs, so each
+extra batch adds 19.5 to 38.6 s and runtime grows with the number of batches. MongoDB parses a batch inside a
+server that is already running, so an extra batch adds only 0.9 s and its runtime stays flat. Pig and Hive need far less code than MapReduce, which
 in return is the fastest Hadoop engine.
 
-## 4. Demo checklist (app-led)
+## 4. Demo checklist
 
 Do one full dry run the day before, with the same pipeline and batch size.
 
@@ -136,9 +84,8 @@ Close other heavy programs, plug in the charger, zoom the browser to 110–125 %
 | `http://localhost:8501/?page=Compare` | the comparison |
 | `http://localhost:8501/?page=Results&run=<id>` | the report of one stored run |
 
-**If the live run fails on camera:** say so, open **Results** with the latest stored Hive run (same report,
-same metadata), and run `./logetl.sh status` in a terminal. Do not cut the failure; restart the services
-with `bash setup/start_services.sh` and start the run again if there is time.
+**If the live run fails on camera:** start MongoDB at batch size 1,000,000 (about 4 minutes) and show it to
+the end. If no run finishes, restart the services with `bash setup/start_services.sh` and record the demo again.
 
 **Command-line alternative** (also fine for the statement): the steps below show the same thing in a terminal.
 
@@ -166,7 +113,7 @@ services with `bash setup/start_services.sh`.
 - [ ] the demo is live: the run starts and finishes on camera
 - [ ] the report and PostgreSQL rows are visible on screen
 - [ ] contributions slide filled in (same text as the report, section 11)
-- [ ] repository link on the last slide: <https://github.com/Lohith248/nosql-project>
+- [ ] repository link on the last slide: <https://github.com/aithal007/Nosql_project>
 
 ## 6. Questions to be ready for
 

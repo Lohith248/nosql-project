@@ -3,7 +3,7 @@
 | # | Required by the project statement | Where it is |
 |---|---|---|
 | 1 | Source code and scripts for all implemented pipelines | `pipelines/pig`, `pipelines/mapreduce` (Java), `pipelines/hive`, `pipelines/mongodb`; the tool in `logetl/`, the web UI in `ui/` |
-| 2 | Git repository link | <https://github.com/Lohith248/nosql-project> |
+| 2 | Git repository link | <https://github.com/aithal007/Nosql_project> |
 | 3 | Compact report in PDF form | `docs/report/LogETL_Report.pdf` |
 | 4 | Video presentation | handed in separately; slides, speaker script and demo script in `docs/presentation/` |
 | 5 | Relational schema and load scripts | schema: `sql/schema.sql`; database set-up: `setup/setup_postgres.sh`; loader: `logetl/db.py` and `logetl/results.py` |
@@ -39,7 +39,7 @@ python scripts/export_sample_outputs.py        # results/sample_outputs/
 python scripts/make_results_summary.py         # results/RESULTS.md + results/insights/
 python docs/report/make_report_numbers.py      # numbers used in the report
 python docs/diagrams/export_diagrams.py        # diagram images (needs Node.js + Chrome)
-python docs/presentation/build_deck.py         # slide deck
+python docs/presentation/build_final_deck.py   # slide deck and speaker script
 ```
 
 Then build the report in `docs/report/` with `pdflatex -jobname=LogETL_Report report.tex` (twice); see

@@ -13,4 +13,4 @@ hand. Run them inside Ubuntu (WSL) after `source setup/env.sh`, except where "fi
 | `phase1_results.sh` | regenerates `results/phase1/` (the Phase 1 runs) | PostgreSQL |
 
 Related generators elsewhere: `docs/report/make_report_numbers.py` (numbers in the report),
-`docs/diagrams/export_diagrams.py` (diagram images), `docs/presentation/build_deck.py` (slides).
+`docs/diagrams/export_diagrams.py` (diagram images), `docs/presentation/build_final_deck.py` (slides and speaker script).
