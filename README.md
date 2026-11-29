@@ -32,9 +32,27 @@ report (command line or web UI) reads them back.
 | watch how it is presented | [`docs/presentation/`](docs/presentation): slide deck and speaker script |
 | read a pipeline | [`pipelines/`](pipelines): Pig, MapReduce, Hive, MongoDB |
 | read the tool | [`logetl/`](logetl) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
+| check every requirement | [The project statement, point by point](#the-project-statement-point-by-point) and [`SUBMISSION.md`](SUBMISSION.md) |
 | install and run it | [Quick start](#quick-start) |
 
 Every folder has a `README.md` that explains each file in it.
+
+## The project statement, point by point
+
+| the statement asks for | how LogETL does it |
+|---|---|
+| only the two official `.gz` files, no preprocessing | the batcher streams the decompressed bytes unchanged into the engine ([`data/raw/`](data/raw), checksums verified) |
+| the nine fields; bytes `-` counted as 0 | two regular expressions, applied inside each engine ([One grammar](#one-grammar-for-four-engines)) |
+| malformed records counted, never dropped | counted per batch, the raw line stored in `malformed_record` |
+| the user selects exactly one of the four pipelines | `./logetl.sh run -p <pipeline>`, the interactive menu, or the Run page of the web UI |
+| core processing inside the chosen technology | Pig scripts, Java MapReduce jobs, HiveQL, MongoDB aggregation pipelines; Python only moves bytes |
+| equivalent semantics in every pipeline | one grammar, one batcher, one set of rules; every run checked against a test oracle ([Is it correct?](#is-it-correct)) |
+| results in MySQL or PostgreSQL with pipeline, run ID, batch ID and time | three PostgreSQL result tables; every row carries all four ([Results in PostgreSQL](#results-in-postgresql)) |
+| a report with pipeline, query, runtime, batch ID, batch size, average batch size | text, HTML and web report, read back from PostgreSQL ([Reporting](#reporting)) |
+| batches of N records, IDs from 1, a smaller last batch still counts | one batcher for all engines ([Batching](#batching)) |
+| runtime from the first input read to the final commit | the clock in the controller ([One run](#one-run)); same N for every engine in an experiment |
+| a comparison on correctness, runtime, difficulty and suitability | 48 timed runs ([Experiments](#experiments)) and [the comparison](#the-four-pipelines-compared) |
+| report, schema and load scripts, sample outputs | [`docs/report/LogETL_Report.pdf`](docs/report/LogETL_Report.pdf), [`sql/schema.sql`](sql/schema.sql), [`logetl/db.py`](logetl/db.py), [`logetl/results.py`](logetl/results.py), [`results/sample_outputs/`](results/sample_outputs) |
 
 ---
 
@@ -74,7 +92,8 @@ Every engine receives identical batches, so runs are comparable across engines.
 
 Two regular expressions in [`logetl/spec.py`](logetl/spec.py) define a valid line and its request. The Pig,
 MapReduce, Hive and MongoDB code embed exactly these two, and
-[`tests/test_spec_consistency.py`](tests/test_spec_consistency.py) fails if any copy differs. Of the 3,461,613
+[`tests/test_spec_consistency.py`](tests/test_spec_consistency.py) fails if any copy differs. Each engine extracts the nine fields the statement names: host, timestamp, log date, log hour, HTTP method,
+resource path, protocol version, status code and bytes (`-` counts as 0). Of the 3,461,613
 lines, exactly one is malformed: the last line of July, cut off after `alyssa.p`. It is counted, stored and left
 out of the queries.
 
@@ -105,6 +124,15 @@ Each engine in more depth, with EXPLAIN plans and job graphs: [`docs/ARCHITECTUR
 Every result row carries `run_id`, `pipeline`, `batch_id` and `executed_at`. `etl_run`, `etl_batch` and
 `query_execution` hold the runtime, the batch statistics and each query's time. Two `CHECK` constraints make the
 database refuse a run in which an engine lost a line. Schema and reporting views: [`sql/schema.sql`](sql/schema.sql).
+
+## Reporting
+
+![The Results page of the web UI](docs/report/figures/ui_app_results.png)
+
+The report reads everything back from PostgreSQL: the selected pipeline, the run ID, the runtime, the batch size,
+the number of batches and the average batch size, each query's name and time, and the Q1, Q2 and Q3 rows with
+their batch ID and execution time. The same report exists as text and HTML (`./logetl.sh report`) and in the web
+UI, which also starts runs, explains each engine and compares them side by side.
 
 ## Is it correct?
 
@@ -141,6 +169,21 @@ Mean runtime in seconds (3 runs each):
 
 Ranges, time split per stage, query times and what the queries found: [`results/RESULTS.md`](results/RESULTS.md).
 Every number and chart is regenerated from the stored runs by the scripts in [`scripts/`](scripts).
+
+## The four pipelines compared
+
+| | Pig | MapReduce | Hive | MongoDB |
+|---|---|---|---|---|
+| **correctness** | identical Q1, Q2, Q3 rows | identical | identical | identical |
+| **runtime at N = 1,000,000** | 306.1 s | **206.0 s** | 443.9 s | 232.5 s |
+| **runtime at N = 100,000** | 1,064.9 s | 803.6 s | 1,618.0 s | **257.6 s** |
+| **cost of one more batch** | +24.5 s | +19.5 s | +38.6 s | **+0.9 s** |
+| **difficulty** | low: 74 lines, one regex match, nested `DISTINCT` | highest: 597 lines of Java, custom partitioner and secondary sort | low to read (SQL), but the regex appears 13 times | medium: 96 lines of JSON stages, each easy to test |
+| **best suited for** | ETL dataflows over large files | full control when a step does not fit a query language | SQL analytics over large partitioned data | frequent small batches and interactive queries on one server |
+
+For this workload on one machine, MongoDB fits best: its runtime does not depend on the batch size and log records
+map naturally to documents. On a multi-node cluster with much more data, the Hadoop engines' fixed start-up per
+batch would matter less and their ability to spread the work would matter more.
 
 ---
 

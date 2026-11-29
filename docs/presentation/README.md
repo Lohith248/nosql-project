@@ -4,7 +4,7 @@ Everything needed to record the Phase 2 video: the deck, the full speaker script
 
 | file | what it is |
 |---|---|
-| [`LogETL_Final_Deck.pptx`](LogETL_Final_Deck.pptx) | **the deck: 26 slides, 16:9, 20 minutes**, with the spoken words and the demo clicks in the notes of every slide. The bottom-right corner of every slide is left empty for the webcam. |
+| [`LogETL_Final_Deck.pptx`](LogETL_Final_Deck.pptx) | **the deck: 21 slides, 16:9, about 22 minutes**, with the spoken words and the demo clicks in the notes of every slide. The bottom-right corner of every slide is left empty for the webcam. |
 | [`SPEAKER_SCRIPT.md`](SPEAKER_SCRIPT.md) | the same script as one document for rehearsal: recording checklist, slide by slide, and each person's slides and time |
 | [`build_final_deck.py`](build_final_deck.py) | rebuilds the deck and the script: `python docs/presentation/build_final_deck.py` |
 | [`excalidraw/`](excalidraw) | the hand-drawn diagrams and charts (`.excalidraw` + PNG); redraw with `python docs/presentation/excalidraw/make_diagrams.py` (needs Node, `puppeteer-core` and Edge or Chrome) |
@@ -32,21 +32,29 @@ From `docs/project_statement.pdf`, Phase 2:
 
 ## 2. How the video runs
 
-Slides, with one live run inside them. Lohith shares the screen and does every click; the others say what to
-show. Speakers: Parikshith (Pig), Lakshya (MapReduce), Lohith (Hive), Sahasra (MongoDB), about 5 minutes each.
+Each person records only their own parts, alone, and the clips are joined in slide order. The common part comes
+first (task, architecture, data, batching, grammar, storage, correctness, a tour of the web UI). Then the four
+engines in the order we built them, MongoDB and Hive (Phase 1), then MapReduce and Pig (Phase 2): each owner
+explains their engine on one slide and then shows it running in the web UI. Sahasra closes with the experiments
+and the conclusions. About 22 minutes in total.
 
-| slides | speaker | what happens |
-|---|---|---|
-| 1 | all | names and pipelines |
-| 2 to 9 | Parikshith | task, data, architecture, one run; **slide 6 starts the live Hive run** at batch size 1,000,000 (tab A); the four engines and Q2 as group slides; Pig |
-| 10 to 13 | Lakshya | grammar, batching, MapReduce, why small batches hurt Hadoop |
-| 14 to 16 | Lohith | PostgreSQL schema, correctness, Hive |
-| 17 to 22 | Sahasra | MongoDB, experiment, runtime, where the time goes, findings, comparison |
-| 23, 24 | Lohith, Lakshya, Sahasra | demo setup, then the **live demo**: the finished run, its report, two psql queries, Compare, Results |
-| 25, 26 | all | who did what, takeaways |
+| clip | slides | who | content |
+|---|---|---|---|
+| 1 | 1 to 3 | Parikshith | team, phases and plan; the task and the three queries; architecture |
+| 2 | 4 to 6 | Lakshya | the data; batching; one grammar |
+| 3 | 7 to 9 | Lohith | results in PostgreSQL; is it correct?; **web UI tour** (screen) |
+| 4 | 10, 11 | Sahasra | MongoDB; **MongoDB demo** at batch size 100,000 (screen) |
+| 5 | 12, 13 | Lohith | Hive; **Hive demo** at 1,000,000: report, Q1 to Q3, batches, psql (screen) |
+| 6 | 14, 15 | Lakshya | MapReduce; **MapReduce demo** at 1,000,000: Java code, MapReduce against Hive (screen) |
+| 7 | 16, 17 | Parikshith | Pig; **Pig demo** at 1,000,000: Q2, same answer from every engine (screen) |
+| 8 | 18 to 21 | Sahasra | runtime against batch size; why small batches hurt Hadoop; comparison; conclusions and the repository link |
 
-The exact words and clicks are in `SPEAKER_SCRIPT.md`. If no live run finishes, record the demo again: the
-statement requires a live run.
+Each owner records their own demo on their own laptop, narrating, with webcam and name label on (the stack must be
+installed there once: [`setup/README.md`](../../setup/README.md)). Slides are recorded in PowerPoint with the webcam. Each demo presses Run on camera, the
+wait is cut in editing, and the finished run is shown. Every slide shows the speaker's name in its footer.
+
+The exact words and clicks are in `SPEAKER_SCRIPT.md`. If a run fails, record that demo again with a fresh run:
+the statement requires a real run on camera.
 
 ## 3. The story in one paragraph
 
@@ -84,8 +92,8 @@ Close other heavy programs, plug in the charger, zoom the browser to 110–125 %
 | `http://localhost:8501/?page=Compare` | the comparison |
 | `http://localhost:8501/?page=Results&run=<id>` | the report of one stored run |
 
-**If the live run fails on camera:** start MongoDB at batch size 1,000,000 (about 4 minutes) and show it to
-the end. If no run finishes, restart the services with `bash setup/start_services.sh` and record the demo again.
+**If a demo run fails:** restart the services with `bash setup/start_services.sh all` and record that demo again
+with a fresh run at the same batch size.
 
 **Command-line alternative** (also fine for the statement): the steps below show the same thing in a terminal.
 
@@ -108,11 +116,11 @@ services with `bash setup/start_services.sh`.
 ## 5. Recording checklist
 
 - [ ] every member's webcam on, with their name shown (meeting display name or a caption)
-- [ ] each member speaks for their own part; nobody presents alone
+- [ ] each member records their own clip (table in section 2); nobody presents alone
 - [ ] slides at 16:9, readable on a laptop screen; terminal font at least 16 pt
-- [ ] the demo is live: the run starts and finishes on camera
+- [ ] every demo is a real run: Run is pressed on camera and the finished run is shown (only the wait is cut)
 - [ ] the report and PostgreSQL rows are visible on screen
-- [ ] contributions slide filled in (same text as the report, section 11)
+- [ ] each person says their contribution on slide 1 (same text as the report, section 11)
 - [ ] repository link on the last slide: <https://github.com/aithal007/Nosql_project>
 
 ## 6. Questions to be ready for
@@ -136,7 +144,7 @@ services with `bash setup/start_services.sh`.
 | pipeline | question | short answer | where |
 |---|---|---|---|
 | MongoDB | How do you count distinct hosts? | Two `$group` stages: first by (path, host), then by path; the number of first-stage groups is the number of distinct hosts. No `$addToSet` array per path. | `ARCHITECTURE.md` §1.2 |
-| MongoDB | Why a staging collection? | An aggregation can only read a collection, so the raw lines are inserted unchanged, parsed once with `$merge` into the run's parsed collection, then the staging collection is dropped. | §1.1 |
+| MongoDB | Why a staging collection? | An aggregation normally reads a collection (`$documents` exists but would send every batch inline in the command), so the raw lines are inserted unchanged, parsed once with `$merge` into the run's parsed collection, then the staging collection is dropped. | §1.1 |
 | Hive | Why a one-column raw table with `RegexSerDe '(?s)(.*)'`? | Hive's default text format splits on the byte `0x01`, which 7 real lines contain; one column keeps every line whole, as in the other engines. | §2.1 |
 | Hive | Why is the regex written 13 times? | HiveQL has no "match once, return all groups" function, so `RLIKE` plus one `regexp_extract` per field each repeat it; the consistency test checks all 13. | §2.4 |
 | Hive | What does Hive run on YARN? | `EXPLAIN`: one job per ETL batch, one for Q1, two for Q2 (aggregate, then sort and limit), one for Q3; 8 jobs at 4 batches. | §2.3, `results/phase1/hive_explain.txt` |

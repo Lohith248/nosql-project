@@ -3,7 +3,7 @@
     python docs/presentation/excalidraw/make_diagrams.py   # diagrams and charts (Excalidraw, 2x PNG)
     python docs/presentation/build_final_deck.py           # this deck + SPEAKER_SCRIPT.md
 
-Writes docs/presentation/LogETL_Final_Deck.pptx (26 slides, speaker notes on every slide) and
+Writes docs/presentation/LogETL_Final_Deck.pptx (21 slides, speaker notes on every slide) and
 docs/presentation/SPEAKER_SCRIPT.md (the same notes, slide by slide, with the recording checklist and the time per
 person), so the script can never drift from the deck. Every number is copied from results/RESULTS.md
 (report_numbers.tex). Engine logos are in docs/presentation/logos/ (Apache Pig and Hive project sites, Wikimedia
@@ -11,6 +11,7 @@ Commons). Script text: paragraphs are separated by blank lines; [square brackets
 """
 from __future__ import annotations
 
+import io
 import re
 from pathlib import Path
 
@@ -160,6 +161,17 @@ def takeaway(slide, runs, y=6.3, size=26):
     text(slide, LX, y, CW, 0.6, [runs] if isinstance(runs, list) else [[(runs, {})]], size=size)
 
 
+WPM = 145
+CODE_PREFIX = ("psql ", "PGTZ=", "read ", "old=")
+
+
+def spoken_seconds(script):
+    """Speaking time of the words that are said aloud: no [actions], no typed commands."""
+    said = [re.sub(r"\[[^\]]*\]", " ", p) for p in paragraphs(script)
+            if not p.startswith(CODE_PREFIX)]
+    return round(len(" ".join(said).split()) / WPM * 60)
+
+
 def paragraphs(script):
     """Blank lines separate paragraphs; line breaks inside a paragraph are just wrapping."""
     return [" ".join(p.split()) for p in re.split(r"\n\s*\n", script.strip()) if p.strip()]
@@ -173,9 +185,11 @@ class Deck:
         self.seconds = 0
         self.log = []
 
-    def slide(self, title, who, seconds, script, engine=None, number=True, parts=None, label=None):
-        """parts: seconds per person for slides with more than one speaker (they must add up to seconds)."""
+    def slide(self, title, who, seconds, script, engine=None, number=True, parts=None, label=None, extra=0):
+        """seconds=None: spoken words at WPM, plus `extra` seconds for on-screen actions in the demo."""
         self.n += 1
+        if seconds is None:
+            seconds = spoken_seconds(script) + extra
         s = self.prs.slides.add_slide(self.prs.slide_layouts[6])
         s.background.fill.solid()
         s.background.fill.fore_color.rgb = rgb(BG)
@@ -191,7 +205,8 @@ class Deck:
         if engine:
             logo(s, engine, LX + CW - 2.4, 0.3, 2.4, 0.95, align="right")
         if number:
-            text(s, LX, 7.0, 1, 0.3, [str(self.n)], size=14, color=MUTED)
+            text(s, LX, 7.0, 0.5, 0.3, [str(self.n)], size=14, color=MUTED)
+            text(s, LX + 0.5, 7.0, 6, 0.3, [f"{OWNER[key]}  ·  {NAME[key]}"], size=14, color=MUTED)
         paras = paragraphs(script)
         s.notes_slide.notes_text_frame.text = "\n".join([f"Speaker: {label}", f"Target: {seconds} s", ""] + paras)
         self.seconds += seconds
@@ -201,7 +216,7 @@ class Deck:
 
 
 def engine_slide(d, key, who, seconds, script, dia, path, lines, line_take):
-    """Shared layout of slides 9, 12, 16, 17: logo in the title row, diagram large, up to 4 code lines, takeaway."""
+    """Shared layout of the four engine slides (10, 12, 14, 16): logo in the title row, diagram large, up to 4 code lines, takeaway."""
     s = d.slide(NAME[key], who, seconds, script, engine=key)
     image(s, DIA / dia, LX, TOP, CW, 2.95)
     code(s, LX, 4.45, SAFE, lines, COL[key], path=path)
@@ -213,20 +228,72 @@ def mmss(sec):
     return f"{sec // 60}:{sec % 60:02d}"
 
 
-CHECKLIST = """\
-## Before we hit record
+def demo_slide(d, key, who, script, batch, batches, avg, stored, steps, extra):
+    """Title card of an engine demo: the steps the viewer will see on the left, the run settings on the right."""
+    s = d.slide(f"{NAME[key]} demo", who, None, script, engine=key, extra=extra)
+    text(s, LX, 1.6, 6.4, 0.5, ["On screen, in the web UI"], size=24, font=SEMI)
+    gap = 0.88 if len(steps) <= 4 else 0.74
+    for i, (lab, body) in enumerate(steps):
+        y = 2.25 + i * gap
+        rect(s, LX, y + 0.04, 0.56, 0.56, fill=COL[key], shape=MSO_SHAPE.OVAL)
+        text(s, LX, y + 0.1, 0.56, 0.45, [str(i + 1)], size=22, font=SEMI, color="FFFFFF", align=PP_ALIGN.CENTER)
+        text(s, LX + 0.8, y, 2.3, 0.6, [lab], size=26, font=SEMI, color=COL[key])
+        text(s, LX + 3.1, y + 0.05, 3.9, 0.6, [body], size=22)
+    x, w = 7.7, 2.75
+    rect(s, x, 1.6, w, 3.75, fill=TINT[key], line=COL[key], rounded=True, lw=2)
+    rows = [("batch size", batch), ("batches", batches), ("average batch", avg), ("stored mean", stored)]
+    for i, (lab, val) in enumerate(rows):
+        y = 1.8 + i * 0.86
+        text(s, x + 0.3, y, w - 0.5, 0.35, [lab], size=18, color=MUTED)
+        text(s, x + 0.3, y + 0.33, w - 0.5, 0.5, [val], size=26, font=SEMI)
+    text(s, LX, 6.2, SAFE, 0.5, ["Recorded live in the web UI; the wait while it runs is cut out."], size=20,
+         color=MUTED)
+    return s
 
-- [ ] On Lohith's laptop, in Ubuntu, in the project folder: `bash setup/start_services.sh all`, then
-      `source setup/env.sh`, then `./logetl.sh status`: all four engines READY.
-- [ ] Web UI started (`bash ui/run_ui.sh`) and two browser tabs open on <http://localhost:8501>, zoomed to 125 %:
-      tab A on the Run page, tab B for the Compare and Results pages.
-- [ ] A terminal with font size 16 pt or more, with both psql commands for the demo typed in (run ID filled in once
-      the live run starts), so only Enter is pressed on camera.
-- [ ] Charger plugged in, other apps closed, notifications off.
-- [ ] All four cameras on, each with the person's name visible, for the whole recording.
-- [ ] Lohith shares the screen and does every click. When someone else speaks, they say what to show and Lohith
-      clicks.
-- [ ] The deck is in slide show mode with the webcam in the bottom-right corner (that corner is empty on every slide).
+
+CHECKLIST = """## How we record
+
+Each person records only their own parts, alone, and the clips are joined in slide order. Each engine slide is
+followed directly by the same person's demo clip.
+
+| clip | slides | who | what |
+|---|---|---|---|
+| 1 | 1 to 3 | Parikshith | title, team and plan, task, architecture (slides) |
+| 2 | 4 to 6 | Lakshya | data, batching, one grammar (slides) |
+| 3 | 7 to 9 | Lohith | results in PostgreSQL, is it correct? (slides), then the web UI tour (screen) |
+| 4 | 10 and 11 | Sahasra | MongoDB (slide), then the MongoDB demo (screen) |
+| 5 | 12 and 13 | Lohith | Hive (slide), then the Hive demo (screen) |
+| 6 | 14 and 15 | Lakshya | MapReduce (slide), then the MapReduce demo (screen) |
+| 7 | 16 and 17 | Parikshith | Pig (slide), then the Pig demo (screen) |
+| 8 | 18 to 21 | Sahasra | experiments, comparison, conclusions (slides) |
+
+- [ ] Same deck file for everyone, in slide show mode, 16:9, recorded at 1920x1080 as MP4.
+- [ ] Webcam on for the whole clip, and your name visible (it is in the footer of every slide; in screen recordings,
+      use the recorder's name label). The bottom-right corner of every slide is empty for the webcam.
+- [ ] Your slide clip starts with your introduction. Your last clip ends with your hand-over line, so the joined video
+      flows without anyone else in your clip.
+- [ ] Read your notes aloud once before recording; the target time of each slide is under its title below.
+- [ ] Quiet room, notifications off.
+
+## The demos (slides 9, 11, 13, 15, 17)
+
+Each owner records their own demo on their own laptop, narrating, with webcam and a name label on. That laptop
+needs the stack installed once (`setup/README.md`; 16 GB RAM, 10 GB of it for WSL).
+
+- [ ] In Ubuntu, in the project folder: `bash setup/start_services.sh all`, then `source setup/env.sh`, then
+      `./logetl.sh status`: all four engines READY. Then `bash ui/run_ui.sh` and open <http://localhost:8501>,
+      zoomed to 125 %.
+- [ ] One run at a time. Batch sizes: MongoDB 100,000 (about 4 to 5 min), Hive 1,000,000 (about 7 to 8 min),
+      MapReduce 1,000,000 (about 3 to 4 min), Pig 1,000,000 (about 5 min).
+- [ ] Press Run on camera, show a few seconds of progress, then cut the wait in editing. While a run is going, do
+      not click, scroll or leave the Run page (that stops the run).
+- [ ] The runtime on screen will differ a little from the stored numbers. Read what is on screen; the numbers in
+      the slides come from the stored runs.
+- [ ] Hive demo: a terminal (font 16 pt or more, after `source setup/env.sh`) with the three commands of slide 13
+      typed in advance, so only Enter and the run ID are typed on camera.
+- [ ] Pig demo: before recording, check that the Compare page, section 4 (it follows the batch size of section 3,
+      1,000,000 by default), lists all four engines.
+- [ ] Charger plugged in, other apps closed.
 """
 
 
@@ -239,7 +306,7 @@ def write_script(d):
     for e in d.log:
         out += [f"### {e['n']} · {e['title']}", "", f"**Speaker:** {e['label']}  ·  **Target:** {e['seconds']} s", ""]
         for p in e["paras"]:
-            if p.startswith("psql "):
+            if p.startswith(CODE_PREFIX):
                 out += ["```bash", p, "```", ""]
             else:
                 out += [p, ""]
@@ -254,23 +321,24 @@ def write_script(d):
 def build():
     d = Deck()
 
-    # 1 ------------------------------------------------------------------ title
-    s = d.slide(None, "all", 20, """
-[Recording: all four cameras on, each with a name visible, for the whole video. Lohith shares the screen.]
+    # ================================================================== COMMON PART
+    # ------------------------------------------------------------------ Parikshith: slides 1 to 3
+    # 1 ------------------------------------------------------------------ title, team and plan
+    s = d.slide(None, "S1", None, """
+[Parikshith's recording, part 1: slides 1 to 3. Webcam on, name visible.]
 
-Parikshith: "Hi, we're Groups 4 and 29. I'm Parikshith, and I built the Pig pipeline."
+Hi everyone. We're Groups 4 and 29, and this is our project, LogETL. I'm Parikshith Aithal.
 
-Lakshya: "I'm Lakshya. I built MapReduce."
+Each of us owns one engine. In Phase 1, Sahasra built MongoDB and Lohith built Hive. In Phase 2, Lakshya built
+MapReduce and I built Pig, along with the setup scripts, the run controller and the web UI.
 
-Lohith: "I'm Lohith. I built Hive."
-
-Sahasra: "And I'm Sahasra. I built MongoDB."
-
-Parikshith: "Our project is LogETL. One tool runs the same ETL and the same three queries on any of these four
-engines."
-""", number=False, parts={"Parikshith": 8, "Lakshya": 4, "Lohith": 4, "Sahasra": 4})
+Here's the plan. Slides 2 to 9 cover what all four engines share. I explain the task and the architecture, Lakshya
+the data, the batches and the grammar, and Lohith how the results are stored and checked, with a tour of our web UI.
+Then each engine gets one slide and a short demo, in the order we built them: MongoDB, Hive, MapReduce and Pig.
+Sahasra closes with our experiments and what we learned.
+""", number=False)
     rect(s, 0, 0, 0.28, 7.5, fill=COL["shared"])
-    for i, k in enumerate(["pig", "mr", "hive", "mongo"]):
+    for i, k in enumerate(["mongo", "hive", "mr", "pig"]):
         rect(s, 0, i * 1.875, 0.28, 1.875, fill=COL[k])
     text(s, LX + 0.2, 0.75, 7.5, 1.3, ["LogETL"], size=80, font=SEMI, color=COL["shared"])
     text(s, LX + 0.2, 2.15, 8.2, 1.1, ["Multi-pipeline ETL and reporting", "for web server logs"], size=30,
@@ -283,7 +351,6 @@ engines."
         text(s, LX + 0.5, y, 4.2, 0.6, [name], size=24, font=SEMI)
         text(s, LX + 4.6, y + 0.03, 1.9, 0.6, [roll], size=22, color=MUTED)
         text(s, LX + 6.5, y, 1.8, 0.6, [NAME[k]], size=24, font=SEMI, color=COL[k])
-    # engine logos, right
     rect(s, 9.15, 0.75, 3.6, 4.45, fill="FFFFFF", line=LINES, rounded=True)
     logo(s, "pig", 9.4, 0.95, 1.5, 1.45)
     logo(s, "hive", 11.0, 0.95, 1.5, 1.45)
@@ -292,13 +359,19 @@ engines."
     text(s, 9.15, 4.5, 3.6, 0.5, ["+ PostgreSQL for results"], size=22, color=COL["pg"], align=PP_ALIGN.CENTER)
 
     # 2 ------------------------------------------------------------------ task
-    s = d.slide("The task", "S1", 40, """
-The project asks for one tool that can run on four different engines. [click] We read two raw log files from
-NASA's web server. For each run, the user picks one engine and a batch size. The engine cleans every line and
-answers three questions. How much traffic came in each day. Which 20 pages were requested most. And how many errors
-happened in each hour. The answers and the details of the run go into PostgreSQL, and a report reads them back.
+    s = d.slide("The task", "S1", None, """
+Our input is two raw log files from NASA's Kennedy Space Center web server, one for July and one for August 1995.
+The user picks one engine, Pig, MapReduce, Hive or MongoDB, and a batch size. That engine then cleans every line and
+answers three questions.
 
-Everything else stays fixed between runs. Only the engine changes, and that's what makes the comparison fair.
+The first is about daily traffic: how many requests and bytes for each date and status code. The second is the top
+20 most requested pages, with their bytes and how many different hosts asked for them. And the third is about
+errors: for every hour of every day, how many requests failed, out of how many, and from how many hosts.
+
+Every result is saved in PostgreSQL.
+
+The rule at the bottom matters most: only the engine changes. Same input, same batches, same queries, so any
+difference we measure comes from the engine.
 """)
     cards = [("shared", "2", "log files", "July and August 1995"),
              ("pig", "1", "engine", "per run, any of the four"),
@@ -315,14 +388,42 @@ Everything else stays fixed between runs. Only the engine changes, and that's wh
             text(s, x + cw4 + 0.02, 3.1, 0.35, 0.6, ["→"], size=30, color=MUTED, align=PP_ALIGN.CENTER)
     takeaway(s, [("Only the engine changes between runs.", {"font": SEMI})], y=5.85, size=28)
 
-    # 3 ------------------------------------------------------------------ data
-    s = d.slide("The data", "S1", 30, """
-Our data is two months of requests to NASA's Kennedy Space Center web server, July and August 1995. That's
-3,461,613 lines. We profiled every line before writing a parser. On the right are the odd ones, like a dash where
-the byte count should be.
+    # 3 ------------------------------------------------------------------ architecture
+    s = d.slide("Architecture", "S1", None, """
+Let's follow the data through the tool, from left to right.
 
-[point at the red box] Out of all those lines, exactly one breaks the format. It's the last line of July, alyssa.p,
-cut off after eight characters. We count it and keep it.
+The dashed box is our Python tool. First, the batcher reads the two compressed files and cuts them into batches of N
+lines. It never looks inside a line, because parsing is the engine's job.
+
+Then the adapter, in the middle, hands each batch to the engine you picked. Pig, MapReduce and Hive run on Hadoop, so
+for them the batch becomes a file in HDFS. MongoDB is a database server, so there the batch goes into a collection.
+All the cleaning and counting happens inside the engine; Python only moves raw lines in and results out.
+
+The results come back, and the loader checks them and saves all three to PostgreSQL in one transaction.
+
+[point at the note on the left] This note is the key idea: the adapter is the only part that changes between
+engines. All four have the same four methods, so switching engines swaps just that one box.
+
+Next, Lakshya explains the data.
+""")
+    image(s, DIA / "D01_architecture.png", LX, TOP, CW, BOTTOM - TOP)
+
+    # ------------------------------------------------------------------ Lakshya: slides 4 to 6
+    # 4 ------------------------------------------------------------------ data
+    s = d.slide("The data", "S2", None, """
+[Lakshya's recording, part 1: slides 4 to 6. Webcam on, name visible.]
+
+Hi, I'm Lakshya Jain. I built the MapReduce pipeline, plus the batcher and the shared grammar.
+
+The data is two months of requests to NASA's web server, about three and a half million lines, a bit more in July
+than in August.
+
+Real logs are messy, so before writing any parser we counted the unusual lines. Almost thirty-four thousand lines
+have a dash where the byte count should be. Over twelve hundred have the protocol stuck to a header. A few have a
+quote inside the request, and seven even contain an invisible control character.
+
+[point at the red box] And exactly one line is truly broken: the very last line of July, alyssa.p, cut off after
+eight characters. We don't throw it away. Every engine counts it as malformed and keeps its text.
 """)
     text(s, LX, 1.65, 6.0, 1.2, ["3,461,613"], size=72, font=SEMI, color=COL["shared"])
     text(s, LX, 2.9, 6.0, 0.5, ["log lines, July and August 1995"], size=24, color=MUTED)
@@ -344,161 +445,38 @@ cut off after eight characters. We count it and keep it.
                                                ("alyssa.p", {"font": MONO, "color": COL["bad"]}),
                                                ("   kept, never dropped", {"color": INK})]], size=24)
 
-    # 4 ------------------------------------------------------------------ architecture
-    s = d.slide("Architecture", "S1", 65, """
-This is the whole system. On the left, in the dashed box, is our Python tool. [click] The batcher reads the two log
-files and cuts them into batches of N lines. It never looks inside a line.
+    # 5 ----------------------------------------------------------------- batching
+    s = d.slide("Batching", "S2", None, """
+Batching works the same way for all four engines. The batcher reads July and then August as one long stream, and
+starts a new batch every N lines. With one million lines per batch, we get four batches. The last one is smaller, but
+it still counts, so the average batch size is the total divided by four, about 865 thousand.
 
-The adapter in the middle hands each raw batch to the engine you picked, on the right. For Pig, MapReduce and Hive
-that's a file in HDFS. For MongoDB it's an insert into a collection. All the parsing, grouping and counting happen
-inside the engine. The project requires that, and we kept to it.
+[point at the red line] July ends inside batch 2, which is fine: the batcher only counts lines.
 
-When the engine finishes, the result rows come back. The loader checks them and writes the results to PostgreSQL in
-one transaction. The report only ever reads PostgreSQL.
-
-Every adapter has the same four methods. So switching engines changes this one box and nothing else. That's why we
-can compare the engines fairly.
+[point at the lines at the bottom] The subtle part is that the results are cumulative. A page can miss the top 20 in
+every single batch and still be in the top 20 overall, and the same host can appear in several batches. So batch
+results can't simply be added up. Instead, a result with batch ID b covers batches 1 to b, and the final answer is
+the one with the last batch ID.
 """)
-    image(s, DIA / "D01_architecture.png", LX, TOP, CW, BOTTOM - TOP)
+    image(s, DIA / "D04_batching.png", LX, TOP, CW, BOTTOM - TOP)
 
-    # 5 ------------------------------------------------------------------ one run
-    s = d.slide("One run, start to finish", "S1", 35, """
-The clock covers only the real work. Preparing the services happens before it starts. [click] The clock starts at
-t0, when we read the first input line. Then each batch goes into the engine, gets parsed there, and its counts land
-in etl_batch. After the last batch, the engine runs the three queries over all batches. We validate the rows and
-commit once. That commit is t1. The runtime is t1 minus t0, the same rule for every engine.
-""")
-    image(s, DIA / "D02_one_run.png", LX, TOP, CW, 5.2, align="left")
+    # 6 ----------------------------------------------------------------- grammar
+    s = d.slide("One grammar", "S2", None, """
+Every batch reaches the engine as raw text, so all four engines must agree on exactly which lines are valid. That's
+why we wrote the rule just once, in spec.py.
 
-    # 6 ------------------------------------------------------------------ start the live run
-    s = d.slide("Starting a live run", "S1", 20, """
-[Lohith: switch to browser tab A, the Run page. Move the pointer slowly over all four engine options.]
+At the top is the first line of July. A line is valid only if the whole line matches the first pattern, and from its
+groups we build our nine fields. On the right, alyssa.p doesn't match, so it's marked malformed: kept, but left out
+of the queries.
 
-Parikshith: "We'll start a real run now, so it finishes while we talk. The tool offers four engines, and each run
-uses one. Lohith, please pick Hive, batch size one million, and press Run."
+The second pattern splits the request into its parts. We copy both patterns, character for character, into the Pig,
+Java, HiveQL and MongoDB code, and a test fails if even one character is different.
 
-[Lohith: pick Hive and 1,000,000, press Run. Note the run ID if the page shows it; the green
-banner at the end shows it too. Do not touch or reload tab A again. Switch back to the slides.]
+[point at the highlighted marks] These two small marks, at the start and the end, matter more than they look. Java
+and MongoDB treat line breaks and control characters slightly differently, and these marks make both read every line
+the same way.
 
-Parikshith: "It takes about seven to eight minutes. We'll come back to it on slide 24."
-
-[Fallback, not spoken: if Hive is not READY, run MongoDB at 1,000,000 instead (about 4 minutes), say so, and let it
-finish.]
-""", label="S1 (Parikshith Aithal K V) speaks, Lohith clicks")
-    steps = [("Run page", INK), ("Hive", COL["hive"]), ("1,000,000", INK), ("Run", COL["mongo"])]
-    for i, (t, c) in enumerate(steps):
-        y = 1.8 + i * 0.95
-        rect(s, LX, y + 0.05, 0.6, 0.6, fill=COL["shared"], shape=MSO_SHAPE.OVAL)
-        text(s, LX, y + 0.1, 0.6, 0.5, [str(i + 1)], size=22, font=SEMI, color="FFFFFF", align=PP_ALIGN.CENTER)
-        text(s, LX + 0.85, y, 4.2, 0.7, [t], size=30, font=SEMI, color=c)
-    text(s, LX, 5.75, 4.9, 1.0, ["about 7 to 8 min,", "back to it on slide 24"], size=24, color=MUTED,
-         space_after=0)
-
-    # 7 ------------------------------------------------------------------ four engines
-    s = d.slide("Four engines, one interface", "group", 40, """
-Parikshith: "Pig is a dataflow script. Pig compiles it to MapReduce jobs, and each parsed batch is a file in HDFS."
-
-Lakshya: "MapReduce is Java we wrote ourselves. Map, combine and reduce, with one YARN job per step."
-
-Lohith: "Hive is the same logic written in SQL. Each batch becomes a partition, parsed into ORC tables."
-
-Sahasra: "MongoDB parses the raw lines with aggregation stages, inside a server that's already running. All four
-plug into the tool through the same four methods."
-""", parts={"Parikshith": 10, "Lakshya": 10, "Lohith": 10, "Sahasra": 10})
-    bodies = {"pig": ["dataflow script", "compiled to MapReduce"], "mr": ["our own Java", "map, combine, reduce"],
-              "hive": ["SQL", "compiled to MapReduce"], "mongo": ["aggregation stages", "in one server"]}
-    cw4 = (CW - 3 * 0.3) / 4
-    for i, k in enumerate(["pig", "mr", "hive", "mongo"]):
-        x = LX + i * (cw4 + 0.3)
-        rect(s, x, 1.65, cw4, 3.55, fill=TINT[k], line=COL[k], rounded=True, lw=2)
-        logo(s, k, x + 0.25, 1.85, cw4 - 0.5, 1.15)
-        text(s, x + 0.25, 3.15, cw4 - 0.4, 0.6, [NAME[k]], size=30, font=SEMI, color=COL[k])
-        text(s, x + 0.25, 3.85, cw4 - 0.4, 1.5, bodies[k], size=22, space_after=2)
-    text(s, LX, 5.45, SAFE, 0.45, ["the same 4 methods in every adapter"], size=22, color=MUTED)
-    text(s, LX, 5.95, SAFE, 0.5, ["check_ready · prepare · process_batch · run_query"], size=24, font=MONO,
-         color=COL["shared"])
-
-    # 8 ------------------------------------------------------------------ Q2 in four languages
-    s = d.slide("Q2 in four languages", "group", 40, """
-Parikshith: "Query 2 is the top 20 pages with their distinct hosts. In Pig we group by path, count the hosts with a
-nested DISTINCT, then order and limit."
-
-Lakshya: "MapReduce needs two jobs. One counts distinct hosts with a secondary sort. The other keeps the top 20 in a
-single reducer."
-
-Lohith: "Hive does it in one query, with COUNT DISTINCT and LIMIT 20."
-
-Sahasra: "MongoDB groups twice, first by path and host, then by path. All four return the same 20 rows."
-""", parts={"Parikshith": 10, "Lakshya": 10, "Lohith": 10, "Sahasra": 10})
-    cw2 = (CW - 0.35) / 2
-    panels = [
-        ("pig", [
-            "by_path = [[GROUP]] with_path BY resource_path;",
-            "per_path = FOREACH by_path {",
-            "  hosts = [[DISTINCT]] with_path.host; ... };",
-            "ranked = [[ORDER]] per_path BY",
-            "  request_count DESC, resource_path ASC;",
-            "top20 = [[LIMIT]] ranked 20;"]),
-        ("mr", [
-            "// Q2a: key = path TAB host",
-            "[[setPartitionerClass]](GroupPartitioner.class);",
-            "[[setGroupingComparatorClass]](",
-            "    GroupComparator.class);",
-            "// Q2b: one reducer keeps the top 20",
-            "[[setNumReduceTasks(1)]];"]),
-        ("hive", [
-            "SELECT resource_path, COUNT(*), ...,",
-            "       [[COUNT(DISTINCT host)]]",
-            "FROM parsed_logs WHERE ...",
-            "[[GROUP BY]] resource_path",
-            "[[ORDER BY]] request_count DESC, ...",
-            "[[LIMIT 20]];"]),
-        ("mongo", [
-            '{[[$group]]:{_id:{p:"$resource_path",',
-            '        h:"$host"}, ...}},',
-            '{[[$group]]:{_id:"$_id.p", ...,',
-            '  distinct_host_count:{$sum:1}}},',
-            '{[[$sort]]:{request_count:-1,_id:1}},',
-            '{[[$limit]]:20}']),
-    ]
-    boxes = [(LX, 5.95), (LX + 6.15, 5.98), (LX, 4.95), (LX + 5.15, 4.7)]
-    for i, (k, lines) in enumerate(panels):
-        x, cw2 = boxes[i]
-        y = 1.5 + (i // 2) * 2.72
-        lx, ly, lw, lh = logo(s, k, x, y, 1.2, 0.45, align="left")
-        text(s, lx + lw + 0.15, y, 3, 0.45, [NAME[k]], size=22, font=SEMI, color=COL[k])
-        code(s, x, y + 0.52, cw2, lines, COL[k], size=16)
-
-    # 9 ------------------------------------------------------------------ Pig
-    engine_slide(d, "pig", "S1", 55, """
-Pig treats each line as one string. [click] REGEX_EXTRACT_ALL runs our full grammar once. It returns every
-captured field, or a NULL tuple when the line doesn't match. SPLIT sends the NULL ones to their own malformed
-folder, so nothing disappears. That's where alyssa.p ends up. FLATTEN turns the fields into our nine columns, and
-Pig compiles all of it into MapReduce jobs on YARN.
-
-Pig needed the least code of the four, 74 lines. At one million lines per batch, a full run took 306.1 seconds on
-average, and each extra batch adds 24.5.
-
-Lakshya will show how one grammar keeps all four engines in agreement.
-""", "D05_pig_etl.png", "pipelines/pig/etl_batch.pig (abridged)", [
-        "matched = FOREACH raw GENERATE line, [[REGEX_EXTRACT_ALL]](line, '...') AS f;",
-        "[[SPLIT]] matched INTO valid IF f IS NOT NULL, malformed IF f IS NULL;",
-        "bad = FOREACH malformed GENERATE line;",
-        r"[[STORE]] bad INTO '$OUTPUT/malformed' USING PigStorage('\t');"],
-        [("Each extra batch adds ", {}), ("24.5 s", {"font": SEMI, "color": COL["pig"]}),
-         (" on Pig", {})])
-
-    # 10 ----------------------------------------------------------------- grammar
-    s = d.slide("One grammar", "S2", 55, """
-Thanks, Parikshith. Four engines have to agree on what a line means, so we wrote the grammar once. A line is valid
-only if the whole line matches the first regex. The first line of July, at the top, splits into host, timestamp,
-request, status and bytes. From those we derive our nine fields. [click] The red box is alyssa.p. It doesn't
-match, so it's counted as malformed.
-
-The second regex splits the request into method, path and protocol, when they're there. Both regexes live in
-spec.py, and we paste them word for word into Pig, Java, HiveQL and MongoDB. If one character differs in any copy,
-a test fails. The (?s) at the start and the backslash z at the end make Java and MongoDB treat line breaks the
-same way.
+That's the input side. Lohith now explains where the results go, and how we know they're right.
 """)
     image(s, DIA / "D03_parsing.png", LX, TOP, CW, 2.9)
     code(s, LX, 4.42, SAFE, [
@@ -510,66 +488,29 @@ same way.
         r" r'[[(?s)]]^\s*(?:(\S+)(?:\s+(\S+))?(?:.*?\s(HTTP/\d+\.\d+))?)?.*[[\z]]')"],
         COL["shared"], path="logetl/spec.py, copied into all four engines and checked by a test")
 
-    # 11 ----------------------------------------------------------------- batching
-    s = d.slide("Batching", "S2", 50, """
-Batching is part of the task, so we measured what it costs. The batcher reads July, then August, and starts a new
-batch every N lines. At one million we get four batches. The last one has 461,613 lines, and it still counts. The
-average comes out at 865,403.25.
+    # ------------------------------------------------------------------ Lohith: slides 7 to 9
+    # 7 ----------------------------------------------------------------- schema
+    s = d.slide("Results in PostgreSQL", "S3", None, """
+[Lohith's recording, part 1: slides 7 and 8, then slide 9 and the web UI tour on screen. Webcam on, name visible.]
 
-[click] Look at the red line. Batch 2 starts in July and ends in August. The batcher only counts lines, so the IDs
-just keep going.
+Hi, I'm Lohith Pasumarthi. I built the Hive pipeline, the PostgreSQL schema and loader, and the tests that check
+every engine.
 
-Results are cumulative. Two top 20 lists can't be added, and neither can two counts of distinct hosts. So a result
-with batch ID b covers batches 1 to b. Every engine receives exactly these batches.
-""")
-    image(s, DIA / "D04_batching.png", LX, TOP, CW, BOTTOM - TOP)
+Whichever engine runs, its results land in the same PostgreSQL tables, and that's what the report reads.
 
-    # 12 ----------------------------------------------------------------- MapReduce
-    engine_slide(d, "mr", "S2", 55, """
-My pipeline is MapReduce, written by hand in Java. Parsing is a map-only job, one per batch, because sorting lines
-into valid and malformed needs no shuffle. The hard part is counting distinct hosts without holding a set in
-memory.
+In the middle is etl_run, with one row per run: the engine, the status, the batch size, the number of batches, the
+average batch size and the runtime. Those are exactly the run statistics the report has to show.
 
-[click] Look at the dashed box. The map key is the path, a tab, then the host. Hadoop sorts by the whole key, but
-we group by the path only. So one reduce call sees all of a path's records, with the hosts already in order. Each
-time the host changes, that's one more distinct host. A second job keeps the top 20 in one reducer.
+Around it are the details. etl_batch has one row per batch, with its line count and its time. query_execution has
+one row per query. malformed_record keeps the raw text of every line that didn't parse. And each query has its own
+result table, where every row also records the engine, the run ID, the batch ID and when it was executed.
 
-It took 597 lines of Java, the most of the four. It's also the fastest of the three Hadoop engines.
-""", "D06_mapreduce_jobs.png", "TopResourcesJob.java (abridged)", [
-        r'key.set(path + "\t" + c[1 + LogRecordParser.HOST]);',
-        "job.[[setPartitionerClass]](CompositeKey.GroupPartitioner.class);",
-        "job.[[setGroupingComparatorClass]](CompositeKey.GroupComparator.class);",
-        "if (![[host.equals(prevHost)]]) { distinct++; prevHost = host; }"],
-        [("597 lines of Java", {"font": SEMI, "color": COL["mr"]}), (", the most code of the four", {})])
+The loader saves all three query results in one transaction, so either the whole result is stored or nothing is. The
+run's timer stops exactly when that transaction commits.
 
-    # 13 ----------------------------------------------------------------- cost per batch
-    s = d.slide("Why small batches hurt Hadoop", "S2", 45, """
-On Hadoop, every batch is a brand-new job. A JVM starts, YARN hands out containers, the work runs, and the output
-goes to HDFS. [click] Then the next batch does all of that again.
-
-MongoDB is already running, so a batch is one insert and one aggregation.
-
-We measured the difference by fitting runtime against the number of batches. Each extra batch adds 19.5 seconds on
-MapReduce, 24.5 on Pig and 38.6 on Hive. On MongoDB, 0.9. The drawing isn't to scale, but those numbers are.
-
-Lohith will show where the results land, and how we know they're right.
-""")
-    image(s, DIA / "D11_cost_per_batch.png", LX, TOP - 0.05, CW, 4.2)
-    for x, num, c, lab in [(LX, "19.5 to 38.6 s", INK, "per extra batch on Hadoop"),
-                           (LX + 5.3, "0.9 s", COL["mongo"], "per extra batch on MongoDB")]:
-        text(s, x, 5.7, 4.6, 0.7, [num], size=40, font=SEMI, color=c)
-        text(s, x, 6.35, 4.6, 0.45, [lab], size=22, color=MUTED)
-
-    # 14 ----------------------------------------------------------------- schema
-    s = d.slide("Results in PostgreSQL", "S3", 55, """
-Thanks, Lakshya. Every result ends up in PostgreSQL. In the middle is etl_run, one row per run, with the pipeline,
-batch size, number of batches, average batch size and runtime. etl_batch has a row per batch, and query_execution
-a row per query. The result tables on the right carry the pipeline, run ID, batch ID and time of execution on
-every row, which is what the statement asks for.
-
-[click] The red note is the part we like most. Two CHECK constraints guard the counts. If an engine
-drops a line, valid plus malformed no longer equals the lines read, and the database refuses the insert. So a
-lost line can't slip through quietly.
+[point at the code at the bottom] These two checks are our safety net, and PostgreSQL enforces them itself. In every
+batch, valid plus malformed lines must equal the batch size, and a run can only be marked successful if its totals
+add up too. So if an engine ever lost a line, the database would refuse the run.
 """)
     image(s, DIA / "D09_schema.png", LX, TOP, CW, 3.45)
     code(s, LX, 5.0, SAFE, [
@@ -578,34 +519,142 @@ lost line can't slip through quietly.
         "[[CHECK]] (valid_records + malformed_records = batch_size)"],
         COL["pg"], path="sql/schema.sql: etl_run, then etl_batch")
 
-    # 15 ----------------------------------------------------------------- correctness
-    s = d.slide("Is it correct?", "S3", 60, """
-Four engines that share no code. How do we know they agree? We built five layers.
+    # 8 ----------------------------------------------------------------- correctness
+    s = d.slide("Is it correct?", "S3", None, """
+Four engines in four languages need proof that they give the same answers, so we built five layers of checks.
 
-The top three stop differences before they start. One batcher gives every engine the same batches. The grammar is
-copied word for word and checked by a test. And the rules are the same everywhere, like ties broken by path and
-errors meaning status 400 to 599.
+The top three prevent differences: the same batches, the same two patterns, and the same rules, for example that
+ties in the top 20 are broken by the path, and that status codes 400 to 599 count as errors.
 
-[click] The two green layers catch differences after the fact. A selftest pushes 39 tricky lines through all four
-engines and compares them with an oracle, a plain Python version of the rules that no engine ever imports. Then
-verify compares every stored full-data run with the oracle, row by row. All 74 runs match. So when we compare speed
-next, the answers are already the same.
+The bottom two detect differences. Comparing the engines only with each other isn't enough, because two of them could
+be wrong in the same way. So we also wrote an oracle: a separate, plain Python version of the rules that no engine
+uses. The selftest pushes 39 tricky lines through all four engines and compares each result with the oracle. Verify
+does the same for full runs, row by row. All 74 successful full-data runs match the oracle exactly.
 """)
     image(s, DIA / "D10_correctness.png", LX, TOP, CW, BOTTOM - TOP)
 
-    # 16 ----------------------------------------------------------------- Hive
-    engine_slide(d, "hive", "S3", 60, """
-My pipeline is Hive. Each raw batch file in HDFS becomes a new partition of an external table, raw_logs. Nothing is
-copied. Hive's default format splits lines at the byte 0x01, and seven real log lines contain that byte. So
-raw_logs has exactly one column, the whole line.
+    # 9 ----------------------------------------------------------------- web UI tour
+    s = d.slide("The web UI", "S3", None, """
+Now the tool itself. Everything we just described sits behind this web UI.
 
-[click] The ETL is one HiveQL statement with three INSERTs. One scan writes the valid records, the malformed lines
-and the batch counts into ORC tables.
+[Screen recording on Lohith's laptop, webcam and the name label "Lohith Pasumarthi" visible. Browser on the Overview
+page.]
 
-Hive is the slowest of the four. Every step starts a new Hive session, with its own JVM, metastore and query
-planning, before the YARN job runs. At one million lines per batch, that comes to 76.0 seconds of ETL per batch.
+The Overview page shows the data at a glance: the log records, the two raw files, the one malformed line, and how
+many stored runs equal the oracle.
 
-Sahasra will show MongoDB, and then our results.
+[Click Run in the sidebar.]
+
+On the Run page you choose exactly one engine and a batch size. On the right it shows what will happen: the batches,
+the average batch size and the expected time. Each of us uses this page in our demo.
+
+[Click Results.]
+
+Results shows any stored run: the runtime, the batch statistics and the three queries.
+
+[Click Engines.]
+
+Engines explains each engine, with its measured costs and its real code.
+
+[Click Compare.]
+
+Compare puts all four engines side by side.
+
+[Click System, then "Check the four engines". Cut the wait in editing.]
+
+And System checks the engines. All four are READY.
+
+Now each of us shows our own engine, starting with the first one we built. Over to Sahasra, with MongoDB.
+""", extra=10)
+    shot = Image.open(FIG / "ui_app_run.png").crop((0, 30, 2250, 800))   # the Run page, without the empty bottom
+    buf = io.BytesIO()
+    shot.save(buf, "PNG")
+    sw = 10.6                     # bottom edge stays above the camera corner
+    sh = sw * shot.height / shot.width
+    rect(s, LX - 0.02, 1.48, sw + 0.04, sh + 0.04, line=LINES)
+    s.shapes.add_picture(buf, Inches(LX), Inches(1.5), Inches(sw), Inches(sh))
+    pages = [("Overview", "the data, how a run works"), ("Run", "one engine, one batch size"),
+             ("Results", "runtime, batches, Q1 to Q3"), ("Engines", "costs and the real code"),
+             ("Compare", "the four side by side"), ("System", "all four engines READY")]
+    pw = SAFE / 3
+    for i, (lab, body) in enumerate(pages):
+        x, y = LX + (i % 3) * pw, 5.32 + (i // 3) * 0.78
+        rect(s, x, y + 0.06, 0.09, 0.68, fill=COL["pg"])
+        text(s, x + 0.25, y, pw - 0.3, 0.4, [lab], size=20, font=SEMI, color=COL["pg"])
+        text(s, x + 0.25, y + 0.38, pw - 0.3, 0.4, [body], size=17)
+
+    # ================================================================== THE FOUR ENGINES
+    # 10 ----------------------------------------------------------------- MongoDB
+    engine_slide(d, "mongo", "S4", None, """
+[Sahasra's recording, part 1: slide 10, then the MongoDB demo. Webcam on, name visible.]
+
+Hi, I'm Abbareddy Sahasra. I built the MongoDB pipeline and ran all of our experiments.
+
+MongoDB is the odd one out: it isn't Hadoop, it's a database server that's already running. First we insert a
+batch's raw lines, unchanged, into a staging collection.
+
+Then a single aggregation pipeline parses them, right inside the server. $regexFind applies the same pattern as the
+other engines and pulls out all the fields. $cond makes the decision: no match means a malformed document, and a
+match becomes our nine fields. $merge saves them, and the staging collection is dropped.
+
+The big difference is at the bottom. The server is already up, so nothing has to start for each batch. That's why an
+extra batch costs MongoDB less than a second. Let me show you it running.
+""", "D08_mongodb_etl.png", "pipelines/mongodb/etl_parse_batch.json (abridged)", [
+        '{"$project": {"m": {"[[$regexFind]]": {"input": "$raw", "regex": LINE_REGEX}}}},',
+        '{"[[$replaceWith]]": {"[[$cond]]": [<no match>, <malformed doc>, <9 fields>]}},',
+        '{"[[$merge]]": {"into": "__PARSED_COLL__", "on": "_id", ...}}'],
+        [("An extra batch adds ", {}), ("0.9 s", {"font": SEMI, "color": COL["mongo"]}), (" on MongoDB", {})])
+
+    # 11 ----------------------------------------------------------------- MongoDB demo
+    demo_slide(d, "mongo", "S4", """
+[Sahasra's demo: screen recording, webcam and the name label "Abbareddy Sahasra" visible. Browser
+on the Run page.]
+
+I'll pick MongoDB with a small batch size, one hundred thousand lines. That means 35 batches of about 99 thousand
+lines each.
+
+[Press Run. Show a few seconds of progress, then cut the wait.]
+
+While it runs, the page counts the batches, the records and the malformed lines. Each bar is one batch, and the bars
+stay short and even, because MongoDB starts nothing new per batch.
+
+[The run has finished: the green banner. Scroll down a little.]
+
+It's finished, and the banner gives the runtime. This chart compares it with the other engines' stored runs at this
+batch size: with 35 batches, Hadoop takes several times longer.
+
+[Scroll to the report, open the Q3 tab.]
+
+And query 3: the worst error hour was 2 a.m. on the 7th of August, with 11.5 percent of requests failing.
+
+That's MongoDB. Next, Lohith with Hive.
+""", "100,000", "35", "98,903", "257.6 s",
+        [("Choose", "MongoDB and 100,000"), ("Run", "35 batches, even bars"), ("Compare", "with the stored runs"),
+         ("Q3", "the worst error hour")], extra=10)
+
+    # 12 ----------------------------------------------------------------- Hive
+    engine_slide(d, "hive", "S3", None, """
+[Lohith's recording, part 2: slide 12, then the Hive demo. Webcam on, name visible.]
+
+Hi again, I'm Lohith. My engine is Hive, which lets you write SQL and turns each statement into MapReduce jobs on
+Hadoop.
+
+Each batch file in HDFS is attached to a table, raw_logs, as a new partition. That's only a metadata step, so no data
+is copied.
+
+raw_logs has just one column, the whole line, on purpose. Hive's default reader splits lines at the control
+character 0x01, which seven real lines contain, so it would cut them in half and call them malformed. Our reader
+keeps each line whole, and the pattern does the splitting.
+
+The ETL is one HiveQL statement that reads the batch once and writes three tables in the same pass: the valid
+records, the malformed lines and the batch counts. HiveQL can't return every group of a match at once, so the pattern
+appears 13 times, once to test the line and once per field, and our test checks every copy.
+
+The queries are plain SQL. At four batches, Hive runs eight YARN jobs: one per batch for the ETL, one for query 1,
+two for query 2 and one for query 3.
+
+[point at the note under the arrow] The cost is startup. Every step starts a new Hive session, with its own JVM and
+query plan. At one million lines per batch, that's about 76 seconds of ETL per batch. Let me run it.
 """, "D07_hive_etl.png", "pipelines/hive/etl_batch.hql (abridged)", [
         "[[FROM]] (SELECT line, line RLIKE '...' AS ok, regexp_extract(...) ...) src",
         "[[INSERT OVERWRITE TABLE parsed_logs]]    ... SELECT host, ... WHERE ok",
@@ -613,91 +662,209 @@ Sahasra will show MongoDB, and then our results.
         "[[INSERT OVERWRITE TABLE batch_stats]]    ... SELECT COUNT(*), ..."],
         [("76.0 s", {"font": SEMI, "color": COL["hive"]}), (" of ETL per batch at N = 1,000,000", {})])
 
-    # 17 ----------------------------------------------------------------- MongoDB
-    engine_slide(d, "mongo", "S4", 50, """
-Thanks, Lohith. My pipeline is MongoDB. An aggregation can only read from a collection, so we first insert the raw
-lines of a batch, unchanged, into a staging collection.
+    # 13 ----------------------------------------------------------------- Hive demo
+    demo_slide(d, "hive", "S3", """
+[Lohith's demo: screen recording on his laptop, webcam and the name label "Lohith Pasumarthi" visible. Browser on the
+Run page; terminal with the three commands below typed in advance.]
 
-[click] One aggregation then parses them inside the server. $regexFind applies the same line grammar. $cond turns a
-line with no match into a malformed document, and a match into our nine fields. $merge writes it all into the
-parsed collection, and we drop the staging one. On the right you can find alyssa.p again, stored with is_valid
-false.
+I'll pick Hive with one million lines per batch: four batches, about 865 thousand lines on average, and around seven
+minutes expected.
 
-Nothing starts up per batch, because the server is already running. That's why an extra batch adds only 0.9
-seconds.
-""", "D08_mongodb_etl.png", "pipelines/mongodb/etl_parse_batch.json (abridged)", [
-        '{"$project": {"m": {"[[$regexFind]]": {"input": "$raw", "regex": LINE_REGEX}}}},',
-        '{"[[$replaceWith]]": {"[[$cond]]": [<no match>, <malformed doc>, <9 fields>]}},',
-        '{"[[$merge]]": {"into": "__PARSED_COLL__", "on": "_id", ...}}'],
-        [("An extra batch adds ", {}), ("0.9 s", {"font": SEMI, "color": COL["mongo"]}), (" on MongoDB", {})])
+[Press Run. Show a few seconds of progress, then cut the wait.]
 
-    # 18 ----------------------------------------------------------------- experiment set-up
-    s = d.slide("Experiment setup", "S4", 25, """
-We ran every engine at four batch sizes, three times each. That's 48 timed runs on the full data. Each run was on
-AC power, with the page cache dropped and nothing else running. The engines took turns,
-one run at a time. Memory peaked at 7,136 megabytes for the whole system, and swap stayed at zero.
-""")
-    text(s, LX, 1.6, 3.6, 2.0, ["48"], size=150, font=SEMI, color=COL["mongo"], spacing=0.9)
-    text(s, LX, 3.75, 3.6, 0.6, ["timed runs"], size=30, font=SEMI)
-    rows = [("4 × 4 × 3", "engines × batch sizes × runs"),
-            ("N", "1,000,000 · 500,000 · 250,000 · 100,000"),
-            ("fair", "AC power, cache dropped, one at a time"),
-            ("memory", "peak 7,136 MB (whole system), swap 0 MB")]
-    for i, (a, b) in enumerate(rows):
-        y = 1.75 + i * 0.95
-        text(s, 4.4, y, 1.9, 0.6, [a], size=26, font=SEMI, color=COL["mongo"])
-        text(s, 6.3, y, 6.45, 0.9, [b], size=24)
-        if i < 3:
-            hline(s, 4.4, y + 0.8, 8.33)
+The timer runs from the first input read until PostgreSQL commits the results, the same for all four engines.
 
-    # 19 ----------------------------------------------------------------- runtime chart
-    s = d.slide("Runtime vs batch size", "S4", 50, """
-Lower is better. Each dot is the mean of three runs, and its bar spans the fastest and slowest run. [click] The
-Hadoop engines climb as the batches get smaller. From 4 to 35 batches, MapReduce takes 3.9 times as long, Pig 3.5
-times and Hive 3.6 times. Hive goes from 443.9 to 1,618.0 seconds.
+[The run has finished: the green banner.]
 
-MongoDB stays flat. Its mean is between 226.0 and 257.6 seconds at every batch size.
+It's finished. The banner gives the run ID and the runtime, and everything below is read back from PostgreSQL. Each
+batch took around a minute, mostly Hive starting up.
 
-At 35 batches, MongoDB is clearly the fastest and Hive the slowest. At 4 and 7 batches, the MapReduce and MongoDB
-bars overlap, so we don't rank those two there.
+[Scroll to the report.]
+
+The report shows what the project asks for: the runtime, the batch size, the number of batches and the average batch
+size.
+
+[Click the Q1 tab, then the Q2 tab.]
+
+Each query has a tab with a chart and the rows, and the caption names the engine, run ID, batch ID and execution
+time. The busiest day was the 13th of July, with about 134 thousand requests, and the top page is a small NASA logo,
+requested over 208 thousand times.
+
+[Click the Batches tab.]
+
+The Batches tab lists each batch's line range, valid and malformed counts, and time. Batch 2 holds the one malformed
+line.
+
+[Switch to the terminal. Press Enter on the first command and type the run ID, then Enter on the other two.]
+
+read -rp 'Live run ID: ' run_id
+
+psql -X -P pager=off "$LOGETL_PG_DSN" -c "SELECT run_id, pipeline, batch_size, num_batches, avg_batch_size, round(runtime_seconds::numeric, 1) AS runtime_s FROM etl_run WHERE run_id = $run_id;"
+
+And here's the same run, straight from PostgreSQL.
+
+PGTZ="$TZ" psql -X -P pager=off "$LOGETL_PG_DSN" -c "SELECT pipeline, run_id, batch_id, executed_at, rank, resource_path, request_count FROM v_final_q2 WHERE run_id = $run_id ORDER BY rank LIMIT 5;"
+
+And query 2's top five, each row tagged with the engine, the run, the batch and the execution time.
+
+That's Hive. Next, Lakshya with MapReduce.
+""", "1,000,000", "4", "865,403", "443.9 s",
+        [("Choose", "Hive and 1,000,000"), ("Run", "4 batches, timed"), ("Report", "runtime and batch figures"),
+         ("Q1 to Q3", "rows with run and batch ID"), ("psql", "rows straight from psql")], extra=15)
+
+    # 14 ----------------------------------------------------------------- MapReduce
+    engine_slide(d, "mr", "S2", None, """
+[Lakshya's recording, part 2: slide 14, then the MapReduce demo. Webcam on, name visible.]
+
+Hi again, I'm Lakshya. My engine is MapReduce, where we write everything ourselves, in Java. Parsing is a map-only
+job per batch: each mapper checks a line against the pattern and writes it out as valid or malformed.
+
+The tricky part was query 2: counting distinct hosts per page without a huge host list in memory. [point at the
+dashed box] So the key is the path, a tab, then the host. Hadoop sorts by the whole key but groups only by the path,
+so one reduce call sees all the requests for a page with the hosts already sorted. Each time the host changes, that's
+one more distinct host. A second job picks the top 20.
+
+It took 597 lines of Java, by far the most, but it gave us exact control over sorting and grouping, and it was the
+fastest Hadoop engine. Let me show you it running.
+""", "D06_mapreduce_jobs.png", "TopResourcesJob.java (abridged)", [
+        r'key.set(path + "\t" + c[1 + LogRecordParser.HOST]);',
+        "job.[[setPartitionerClass]](CompositeKey.GroupPartitioner.class);",
+        "job.[[setGroupingComparatorClass]](CompositeKey.GroupComparator.class);",
+        "if (![[host.equals(prevHost)]]) { distinct++; prevHost = host; }"],
+        [("597 lines of Java", {"font": SEMI, "color": COL["mr"]}), (", the most code of the four", {})])
+
+    # 15 ----------------------------------------------------------------- MapReduce demo
+    demo_slide(d, "mr", "S2", """
+[Lakshya's demo: screen recording, webcam and the name label "Lakshya Jain" visible. Browser on
+the Run page.]
+
+I'll pick MapReduce with one million lines per batch, four batches, like the Hive demo.
+
+[Press Run. Show a few seconds of progress, then cut the wait.]
+
+[The run has finished: the green banner.]
+
+It's finished, much faster than Hive. In our stored runs it took about 206 seconds at this batch size, less than half
+of Hive's time.
+
+[Click Engines in the sidebar, choose MapReduce, open the "Q2 · Top resources" code tab.]
+
+This is the real Java code for query 2: the composite key, path plus host, and the reducer counting one more host
+whenever the host changes.
+
+[Click Compare. In section 2, choose MapReduce and Hive.]
+
+And here is MapReduce against Hive: faster at every batch size.
+
+That's MapReduce. Next, Parikshith with Pig.
+""", "1,000,000", "4", "865,403", "206.0 s",
+        [("Choose", "MapReduce and 1,000,000"), ("Run", "4 batches"), ("Engines", "the real Java code"),
+         ("Compare", "MapReduce against Hive")], extra=10)
+
+    # 16 ----------------------------------------------------------------- Pig
+    engine_slide(d, "pig", "S1", None, """
+[Parikshith's recording, part 2: slide 16, then the Pig demo. Webcam on, name visible.]
+
+Hi again, I'm Parikshith. Pig lets you write a short dataflow script, and turns it into MapReduce jobs on Hadoop.
+
+Pig reads each raw line as one string. The first step, REGEX_EXTRACT_ALL, checks the whole line against our shared
+pattern. Then SPLIT sends the matching lines one way, and the rest to a malformed folder with their original text, so
+nothing just disappears. After that, Pig builds our nine typed fields and stores them in HDFS.
+
+Pig's strength is how short it is: just 74 lines, the least of all four. The catch is that every batch starts new
+Hadoop jobs, which costs about 24 and a half seconds per extra batch. Let me show you it running.
+""", "D05_pig_etl.png", "pipelines/pig/etl_batch.pig (abridged)", [
+        "matched = FOREACH raw GENERATE line, [[REGEX_EXTRACT_ALL]](line, '...') AS f;",
+        "[[SPLIT]] matched INTO valid IF f IS NOT NULL, malformed IF f IS NULL;",
+        "bad = FOREACH malformed GENERATE line;",
+        r"[[STORE]] bad INTO '$OUTPUT/malformed' USING PigStorage('\t');"],
+        [("Each extra batch adds ", {}), ("24.5 s", {"font": SEMI, "color": COL["pig"]}),
+         (" on Pig", {})])
+
+    # 17 ----------------------------------------------------------------- Pig demo
+    demo_slide(d, "pig", "S1", """
+[Parikshith's demo: screen recording, webcam and the name label "Parikshith Aithal K V" visible.
+Browser on the Run page.]
+
+I'll pick Pig, again with one million lines per batch.
+
+[Press Run. Show a few seconds of progress, then cut the wait.]
+
+[The run has finished: the green banner. Scroll to the report and open the Q2 tab.]
+
+It's finished. Here's query 2 from my run: the top 20 pages, with their bytes and their distinct hosts.
+
+[Click Compare in the sidebar. Section 3 is already at 1,000,000, and section 4 follows it. Scroll down to section 4.]
+
+This is the most important check. Section 4 takes the latest successful run of each engine at this batch size: the
+record counts, the batches and all three query results are identical across all four engines.
+
+[Scroll up to section 3.]
+
+Section 3 shows where the time goes. On Hadoop, most of it is the batch ETL, and every query starts MapReduce jobs,
+while MongoDB answers queries 1 and 3 in seconds.
+
+That's Pig, and all four engines. Sahasra now shows what our experiments found.
+""", "1,000,000", "4", "865,403", "306.1 s",
+        [("Choose", "Pig and 1,000,000"), ("Run", "4 batches"), ("Q2", "the top 20 pages"),
+         ("Compare", "same rows from all four")], extra=10)
+
+    # ================================================================== RESULTS: Sahasra, slides 18 to 21
+    # 18 ----------------------------------------------------------------- runtime chart
+    s = d.slide("Runtime vs batch size", "S4", None, """
+[Sahasra's recording, part 2: slides 18 to 21. Webcam on, name visible.]
+
+Hi again, I'm Sahasra. For the experiments, we ran every engine at four batch sizes, from one million lines down to
+one hundred thousand, three times each: 48 timed runs on the full data, one at a time, on a quiet machine.
+
+On this chart, 4 batches means one million lines per batch, and 35 means one hundred thousand. Lower is better, and
+each dot is the average of three runs.
+
+As the batches get smaller, the three Hadoop engines climb steeply, to about three and a half to four times as long
+at 35 batches. Hive goes from about 440 seconds to over 1,600. MongoDB stays almost flat, between about
+225 and 260 seconds the whole way.
+
+So with many small batches, MongoDB is clearly the fastest. With big batches, MapReduce and MongoDB are so close that
+their ranges overlap, so we don't call a winner there.
 """)
     image(s, DIA / "C19_runtime_chart.png", LX, TOP - 0.05, CW, 4.55, align="left")
-    text(s, LX, 6.0, SAFE, 0.9, [[("4 to 35 batches: Hadoop takes 3.5 to 3.9× as long", {"font": SEMI})],
-                                 [("MongoDB 226.0 to 257.6 s", {"font": SEMI, "color": COL["mongo"]})]],
-         size=24, space_after=0)
+    text(s, LX, 6.0, SAFE, 0.9, [[("48 timed runs: 4 engines × 4 batch sizes × 3 runs", {"font": SEMI})],
+                                 [("4 to 35 batches: Hadoop 3.5 to 3.9× as long  ·  ", {}),
+                                  ("MongoDB flat", {"font": SEMI, "color": COL["mongo"]})]],
+         size=22, space_after=0)
 
-    # 20 ----------------------------------------------------------------- where the time goes
-    s = d.slide("Where the time goes", "S4", 35, """
-The left side is 4 batches, the right side 35. The solid part of each bar is the ETL, the hatched part the three
-queries. On Hadoop the ETL part grows with every batch. At 35 batches it's 91 percent of Hive's run.
+    # 19 ----------------------------------------------------------------- cost per batch
+    s = d.slide("Why small batches hurt Hadoop", "S4", None, """
+On Hadoop, every batch is a brand-new job. In the top row, a JVM starts, YARN hands out containers, the work runs,
+and the output goes to HDFS, and the next batch pays for all of it again. MongoDB, below, is a server that's already
+running, so a batch is just an insert and an aggregation.
 
-[click] Small queries pay the start-up cost too. Q1 returns only 295 rows. At one million lines per batch it still
-takes 32.5 seconds in Hive, and 2.3 in MongoDB.
+Fitting the runtime against the number of batches, each extra batch costs about 20 seconds on MapReduce, 25 on Pig
+and almost 40 on Hive, but under one second on MongoDB. Even query 1, which returns only 295 rows, takes 32 and a
+half seconds on Hive at one million lines per batch, against just over 2 on MongoDB, because Hive starts a whole
+MapReduce job for it.
 """)
-    image(s, DIA / "C20_time_split_chart.png", LX, TOP, CW, 4.75, align="left")
-    takeaway(s, [("Q1 at N = 1,000,000:  ", {"color": MUTED}), ("Hive 32.5 s", {"font": SEMI, "color": COL["hive"]}),
-                 ("  ·  ", {}), ("MongoDB 2.3 s", {"font": SEMI, "color": COL["mongo"]})], y=6.35, size=26)
+    image(s, DIA / "D11_cost_per_batch.png", LX, TOP - 0.05, CW, 4.2)
+    for x, num, c, lab in [(LX, "19.5 to 38.6 s", INK, "per extra batch on Hadoop"),
+                           (LX + 5.3, "0.9 s", COL["mongo"], "per extra batch on MongoDB")]:
+        text(s, x, 5.7, 4.6, 0.7, [num], size=40, font=SEMI, color=c)
+        text(s, x, 6.35, 4.6, 0.45, [lab], size=22, color=MUTED)
 
-    # 21 ----------------------------------------------------------------- what the logs show
-    s = d.slide("What the logs show", "S4", 30, """
-All four engines give these same answers. The busiest day was Thursday, 13 July 1995, with 134,203 requests. The
-gaps are days with no log data at all, 29 to 31 July and 2 August. The most requested file is a small NASA logo,
-with 208,798 requests. And 0.61 percent of valid requests were errors.
-""")
-    image(s, DIA / "C21_traffic_chart.png", LX, TOP, CW, 3.9)
-    for x, a, b, c in [(LX, "208,798 requests", "/images/NASA-logosmall.gif", COL["shared"]),
-                       (LX + 5.4, "0.61 %", "of valid requests are errors", COL["bad"])]:
-        text(s, x, 5.55, 4.5, 0.7, [a], size=36, font=SEMI, color=c)
-        text(s, x, 6.25, 4.5, 0.5, [b], size=22, color=MUTED, font=SANS)
+    # 20 ----------------------------------------------------------------- comparison
+    s = d.slide("Comparison", "S4", None, """
+On correctness there's no difference between the engines: all four give exactly the same rows.
 
-    # 22 ----------------------------------------------------------------- comparison
-    s = d.slide("Comparison", "S4", 35, """
-All four give the same answers, so the choice comes down to speed and code. For this workload MongoDB fits best. Its
-runtime barely moves with batch size, and log records fit well as documents. MapReduce is the fastest of the Hadoop
-engines, at the cost of the most code. Pig needs the least. Hive reads like plain SQL. On a real cluster with much
-more data, Hadoop's start-up cost would matter less.
+Pig was the easiest to write, 74 lines, and its dataflow style suits log cleaning. But every batch starts Hadoop
+jobs, so small batches make it slow: over a thousand seconds at 35 batches.
 
-Lohith will now set up the live demo.
+MapReduce was the most work, 597 lines of Java, but it gave full control over sorting and grouping, and it was the
+fastest Hadoop engine at every batch size, about 206 seconds at one million.
+
+Hive let us write the queries in plain SQL, in 126 lines, but a new session for every step made it the slowest:
+about 444 seconds at one million, and over 1,600 at 35 batches.
+
+And MongoDB, in 96 lines, stores log lines naturally as documents and handled small batches by far the best, staying
+between about 225 and 260 seconds.
 """)
     cols = ["pig", "mr", "hive", "mongo"]
     data = [("N = 1,000,000", ["306.1 s", "206.0 s", "443.9 s", "232.5 s"]),
@@ -716,145 +883,36 @@ Lohith will now set up the live demo.
         text(s, x0, y, lw_, 0.6, [lab], size=22, color=MUTED)
         for j, v in enumerate(vals):
             best = (i in (0, 1, 2) and v in ("257.6 s", "0.9 s")) or (i == 3 and v == "74")
-            text(s, x0 + lw_ + j * cwc + 0.15, y, cwc - 0.2, 0.6, [v], size=22 if i == 4 else 26,
+            text(s, x0 + lw_ + j * cwc + 0.15, y, cwc - 0.2, 0.6, [v], size=26,
                  font=SEMI if best else SANS, color=COL[cols[j]] if best else INK)
         hline(s, x0, y + 0.64, SAFE)
     text(s, 10.75, 2.75, 1.98, 2.6, ["Same rows from all four.", "MapReduce and MongoDB overlap at 4 and 7 "
                                        "batches."], size=22, color=MUTED, space_after=12)
 
-    # 23 ----------------------------------------------------------------- demo setup
-    s = d.slide("Demo setup", "S3", 25, """
-Everything in the demo runs live, on my laptop. Before we hit record, I started the services and checked that all
-four engines report READY. Then I opened the web UI on localhost, port 8501.
+    # 21 ----------------------------------------------------------------- conclusions
+    s = d.slide("Conclusions", "S4", None, """
+We take away four things.
 
-[click] On the right is what you'll see, in this order. The Hive run we started on slide 6 should be done by now.
+First, one tool can drive four very different engines. Only the adapter changes, and keeping everything else the
+same is what makes the comparison fair.
+
+Second, correctness came first. One grammar and identical batches mean all 74 verified runs match the oracle, so when
+we compare runtimes, we're comparing the same work.
+
+Third, on Hadoop every batch has a price, roughly 20 to 40 seconds for each extra one, against under a second on
+MongoDB. So on Hadoop, bigger batches are much cheaper.
+
+And fourth, the best engine depends on the job. For many small batches on one machine, MongoDB was the best. On
+Hadoop, MapReduce was the fastest. And Pig needed the least code. We'd love to see how this changes on a real
+multi-node cluster.
+
+Everything is in our repository, at the link on the slide. Thanks for watching.
 """)
-    text(s, LX, 1.6, 4.9, 0.5, ["Before we hit record"], size=24, font=SEMI)
-    code(s, LX, 2.2, 4.75, [
-        "# HDFS, YARN, MongoDB",
-        "[[bash setup/start_services.sh all]]",
-        "[[source setup/env.sh]]",
-        "# all four engines READY",
-        "[[./logetl.sh status]]",
-        "# localhost:8501",
-        "[[bash ui/run_ui.sh]]"], COL["hive"])
-    text(s, LX, 4.7, 4.75, 0.9, ["Lohith shares the screen", "and does every click"], size=22, color=MUTED,
-         space_after=0)
-    text(s, 5.75, 1.6, 6.9, 0.5, ["What you will see"], size=24, font=SEMI)
-    seen = [("hive", "Run page", "one engine, one batch size"),
-            ("hive", "The run", "stages, batch IDs 1 to 4"),
-            ("hive", "Report", "runtime and batch statistics"),
-            ("pg", "psql", "this run's rows in PostgreSQL"),
-            ("mr", "Compare", "four engines, identical rows")]
-    for i, (k, lab, body) in enumerate(seen):
-        y = 2.2 + i * 0.66
-        rect(s, 5.75, y + 0.02, 0.5, 0.5, fill=COL[k], shape=MSO_SHAPE.OVAL)
-        text(s, 5.75, y + 0.06, 0.5, 0.45, [str(i + 1)], size=22, font=SEMI, color="FFFFFF", align=PP_ALIGN.CENTER)
-        text(s, 6.45, y, 1.6, 0.5, [lab], size=24, font=SEMI, color=COL[k])
-        text(s, 8.1, y + 0.03, 4.6, 0.5, [body], size=22)
-
-    # 24 ----------------------------------------------------------------- live demo
-    s = d.slide("Live demo", "all", 160, f"""
-[Lohith shares the screen and does every click. Use the same run ID everywhere. If no live run finishes, record the
-demo again: the statement requires a live run.]
-
-[Lohith: tab A, the Run page. Point at the green banner "Run N finished in ... s".]
-
-Lohith: "The Hive run from slide 6 has finished. The banner gives its run ID and its runtime."
-
-[Lohith: point at the stage bar, then the batch timings.]
-
-Lohith: "These are the stages it went through, and here are batch IDs 1 to 4, each with its own time."
-
-[Lohith: scroll to "Stored in PostgreSQL for this run".]
-
-Lohith: "This box counts the rows the run wrote to each table."
-
-[Lohith: scroll to the report.]
-
-Lohith: "The report gives the runtime, the batch size, the number of batches and the average batch size."
-
-[Lohith: click the Q1, Q2 and Q3 tabs in turn.]
-
-Lohith: "Every query result carries its batch ID and time of execution."
-
-[Lohith: switch to the terminal. Both commands are typed in advance with the run ID. Press Enter on the first.]
-
-{PSQL} "SELECT run_id, pipeline, batch_size, num_batches, avg_batch_size, runtime_seconds FROM etl_run WHERE run_id = <ID>;"
-
-Lohith: "Straight from PostgreSQL, that's the etl_run row of this run."
-
-[Lohith: press Enter on the second command.]
-
-{PSQL} "SELECT pipeline, run_id, batch_id, executed_at, rank, resource_path, request_count FROM v_final_q2 WHERE run_id = <ID> ORDER BY rank LIMIT 5;"
-
-Lohith: "And here are its top five pages, with the pipeline, run ID, batch ID and time of execution on every row."
-
-[Lohith: tab B, the Compare page, section 4 "Same answer from every engine".]
-
-Lakshya: "Switching the engine doesn't change the answer. This section lines up the stored runs of all four engines,
-and their rows are identical. Every stored full-data run also matches the oracle we built for testing. Lohith,
-please scroll down to the check against the oracle."
-
-[Lohith: tab B, the Results page, the same run ID.]
-
-Sahasra: "This is the report of the same run. Each query has a one-line finding at the top. Q1 gives the busiest day,
-Q2 the most requested file, Q3 the worst hour for errors. They match what we showed on slide 21."
-
-[Fallback: if the Hive run failed, start MongoDB at 1,000,000 (about 4 minutes) and show it through to the end.]
-""", parts={"Lohith": 75, "Lakshya": 45, "Sahasra": 40},
-        label="Lohith shares the screen and does every click; Lohith 75 s, Lakshya 45 s, Sahasra 40 s")
-    steps = [("hive", "Run page", "stage bar, batch IDs 1 to 4"),
-             ("hive", "Report", "runtime, batch size, batches, average"),
-             ("pg", "psql", "the etl_run row of this run"),
-             ("mr", "Compare", "four engines, identical rows"),
-             ("mongo", "Results", "one finding per query")]
-    for i, (k, lab, body) in enumerate(steps):
-        y = 1.65 + i * 1.0
-        rect(s, LX, y + 0.05, 0.62, 0.62, fill=COL[k], shape=MSO_SHAPE.OVAL)
-        text(s, LX, y + 0.11, 0.62, 0.5, [str(i + 1)], size=22, font=SEMI, color="FFFFFF", align=PP_ALIGN.CENTER)
-        text(s, LX + 0.9, y, 2.6, 0.7, [lab], size=30, font=SEMI, color=COL[k])
-        text(s, LX + 3.6, y + 0.05, 8.5, 0.7, [body], size=26)
-
-    # 25 ----------------------------------------------------------------- team and contributions
-    CONTRIB = {"pig": ["setup, controller,", "CLI, web UI"], "mr": ["grammar, batcher,", "HDFS helpers"],
-               "hive": ["PostgreSQL schema,", "loader, tests"], "mongo": ["experiments,", "results, charts"]}
-    s = d.slide("Who did what", "all", 35, """
-[Each of us says one sentence: name, pipeline and the shared part we built, in the same words as the report,
-section 11. About 8 s each.]
-
-Parikshith: "I'm Parikshith. I built the Pig pipeline, plus the setup scripts, the run controller, the CLI and the web UI."
-
-Lakshya: "I'm Lakshya. I built the MapReduce pipeline, plus the shared grammar, the batcher and the HDFS helpers."
-
-Lohith: "I'm Lohith. I built the Hive pipeline, plus the PostgreSQL schema, the loader and the correctness tests."
-
-Sahasra: "I'm Sahasra. I built the MongoDB pipeline, plus the experiments, the results and the charts."
-""", parts={"Parikshith": 9, "Lakshya": 9, "Lohith": 8, "Sahasra": 9})
-    for i, (roll, name, k) in enumerate(TEAM):
-        y = 1.65 + i * 1.25
-        rect(s, LX, y, SAFE, 1.05, fill=TINT[k], rounded=True)
-        logo(s, k, LX + 0.2, y + 0.12, 1.3, 0.8)
-        text(s, LX + 1.75, y + 0.12, 4.2, 0.5, [name], size=26, font=SEMI)
-        text(s, LX + 1.75, y + 0.6, 4.2, 0.4, [f"{roll}  ·  {NAME[k]}"], size=22, color=COL[k])
-        text(s, LX + 6.0, y + 0.15, 3.7, 0.8, CONTRIB[k], size=22, color=MUTED)
-
-    # 26 ----------------------------------------------------------------- takeaways
-    s = d.slide("Takeaways", "all", 30, """
-Parikshith: "One tool runs four engines, and only the adapter changes."
-
-Lakshya: "All 74 full-data runs match the oracle."
-
-Lohith: "Batching has a price. Each extra batch adds 19.5 to 38.6 seconds on Hadoop, and 0.9 on MongoDB."
-
-Sahasra: "For this workload MongoDB fits best, MapReduce is the fastest on Hadoop, and Pig needs the least code. The
-code and every result are in our repository. Thank you."
-""", parts={"Parikshith": 7, "Lakshya": 7, "Lohith": 8, "Sahasra": 8})
-    lines = [("pig", "One tool, four engines, only the adapter changes"),
-             ("mr", "All 74 full-data runs match the oracle"),
-             ("hive", "Each extra batch adds 19.5 to 38.6 s on Hadoop, 0.9 s on MongoDB"),
-             ("mongo", "MongoDB fits best · MapReduce fastest on Hadoop · Pig least code")]
-    for i, (k, t) in enumerate(lines):
+    lines = [("One tool, four engines, only the adapter changes"),
+             ("All 74 full-data runs match the oracle"),
+             ("Each extra batch adds 19.5 to 38.6 s on Hadoop, 0.9 s on MongoDB"),
+             ("MongoDB for small batches · MapReduce on Hadoop · Pig least code")]
+    for i, t in enumerate(lines):
         y = 1.7 + i * 1.0
         rect(s, LX, y + 0.08, 0.62, 0.62, fill=COL["shared"], shape=MSO_SHAPE.OVAL)
         text(s, LX, y + 0.13, 0.62, 0.5, [str(i + 1)], size=22, font=SEMI, color="FFFFFF", align=PP_ALIGN.CENTER)
