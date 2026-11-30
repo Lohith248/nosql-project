@@ -6,7 +6,7 @@ Everything needed to record the Phase 2 video: the deck, the full speaker script
 |---|---|
 | [`LogETL_Final_Deck.pptx`](LogETL_Final_Deck.pptx) | **the deck: 21 slides, 16:9, about 22 minutes**, with the spoken words and the demo clicks in the notes of every slide. The bottom-right corner of every slide is left empty for the webcam. |
 | [`SPEAKER_SCRIPT.md`](SPEAKER_SCRIPT.md) | the same script as one document for rehearsal: recording checklist, slide by slide, and each person's slides and time |
-| [`build_final_deck.py`](build_final_deck.py) | rebuilds the deck and the script: `python docs/presentation/build_final_deck.py` |
+| [`build_final_deck.py`](build_final_deck.py) | rebuilds the deck and the script: `python docs/presentation/build_final_deck.py` (needs `pip install python-pptx pillow`) |
 | [`excalidraw/`](excalidraw) | the hand-drawn diagrams and charts (`.excalidraw` + PNG); redraw with `python docs/presentation/excalidraw/make_diagrams.py` (needs Node, `puppeteer-core` and Edge or Chrome) |
 | [`preview/`](preview) | every slide as a PNG |
 | [`logos/`](logos) | the engine logos used on the slides |
@@ -20,7 +20,7 @@ examiners can check every number against the repository.
 
 ## 1. What the statement requires from the video
 
-From `docs/project_statement.pdf`, Phase 2:
+From the project statement, Phase 2 (the PDF is not in the repository):
 
 - [ ] a **live demonstration** of the tool, not only slides or screenshots
 - [ ] the interface for **pipeline selection**
@@ -80,6 +80,14 @@ source setup/env.sh
 bash ui/run_ui.sh                   # or double-click START_UI.cmd in Windows
 ```
 
+The Compare page and the "same answer from every engine" check need stored runs of all four engines. On a laptop
+that never ran the experiments, load our stored runs once, **before** recording, then do the live run. The script stops if the database
+already has runs; `--replace` backs those up to a file and replaces them:
+
+```bash
+bash setup/load_stored_runs.sh
+```
+
 Then open <http://localhost:8501/?page=System> and press **Check the four engines**: all four READY.
 Close other heavy programs, plug in the charger, zoom the browser to 110–125 % so text is readable.
 
@@ -129,12 +137,12 @@ services with `bash setup/start_services.sh`.
 |---|---|---|
 | Why does everyone batch? Why did you? | The statement requires batch processing, batch IDs and the average batch size. We also measured what it costs per engine: the fixed cost per batch is the main finding. | `RESULTS.md` §4, report §4 |
 | Doesn't the Python batcher do part of the work? | It only cuts raw lines into groups of N without reading their content. Parsing, cleaning and all aggregation run inside the engine. | report §3, `logetl/batcher.py` |
-| Why are results cumulative per batch? | Top 20 lists and distinct host counts cannot be added across batches; the result with batch_id b covers batches 1..b. | README §3 |
-| How do you know the four pipelines agree? | One grammar in all engines (tested), a 39-line edge-case selftest, and `verify --oracle` on every full-data run: all equal. | README §8 |
+| Why are results cumulative per batch? | Top 20 lists and distinct host counts cannot be added across batches; the result with batch_id b covers batches 1..b. | README, "Batching" |
+| How do you know the four pipelines agree? | One grammar in all engines (tested), a 39-line edge-case selftest, and `verify --oracle` on every full-data run: all equal. | README, "Is it correct?" |
 | Why is MongoDB flat? | A batch is one insert plus one aggregation inside a running server; on Hadoop each batch starts YARN jobs. | `RESULTS.md` §4 |
 | Why is Hive the slowest? | Each step is a new Hive session that compiles and plans its query and starts YARN jobs. | report §9 |
 | What is the one malformed line? | The last line of the July file is truncated (`alyssa.p`). It is counted and stored, not dropped. | `results/dataset_profile.json` |
-| How is runtime measured? | From the first read of the input to the commit of the final results in PostgreSQL; setup and report rendering are excluded. | README §2 |
+| How is runtime measured? | From the first read of the input to the commit of the final results in PostgreSQL; setup and report rendering are excluded. | README, "One run" |
 | Why `(?s)` and `\z` in the regex? | Java (Pig, Hive, MapReduce) and PCRE (MongoDB) treat `.` and `$` differently around line-break characters; with `(?s)` and `\z` both match every line the same way. | `logetl/spec.py` |
 | Why are timestamps in `-0400` and not UTC? | We keep the server's local time as logged, so dates and hours match the log; every record has the same zone. | report §2 |
 | Why is `error_rate` identical in every engine? | Every engine divides two counts as an IEEE-754 double, and `verify` compares the stored values exactly. | `q3_hourly_errors.*` |
